@@ -129,9 +129,8 @@
   }
   .ov.on{ display:flex; }
   html.embed .ov{ position:absolute; inset:auto; top:0; left:0; right:0; min-height:100%; align-items:flex-start; }
-  html.embed .cp{ max-height:none; flex:none; margin-top:var(--cp-top, 24px); }
+  html.embed .cp{ max-height:min(var(--cp-max, calc(var(--li-vh) * 82)), 600px); flex:none; margin-top:var(--cp-top, 24px); }
   html.embed .ov.wait .cp{ visibility:hidden; }
-  html.embed .cp-bd{ overflow:visible; }
   .cp{
     position:relative; width:min(390px, 100%); max-height:min(82vh, 600px);
     background:var(--w); border:var(--ln) solid var(--k); border-radius:22px; overflow:hidden;
@@ -156,7 +155,8 @@
   .cp-x:hover, .cp-x:focus-visible{ background:var(--k); outline:none; }
   .cp-x:hover svg, .cp-x:focus-visible svg{ stroke:var(--w); }
   .cp-bd{ overflow:auto; padding:15px; font-size:12px; font-weight:500; line-height:1.6; letter-spacing:-.01em; }
-  .cp-slot{ display:none; padding:15px; }
+  .cp-slot{ display:none; padding:15px; min-height:0; overflow:auto; scrollbar-width:none; -ms-overflow-style:none; }
+  .cp-slot::-webkit-scrollbar{ display:none; }
   .ov.slot .cp-slot{ display:block; } .ov.slot .cp-bd{ display:none; }
   .cp-bd{ scrollbar-width:none; -ms-overflow-style:none; } .cp-bd::-webkit-scrollbar{ display:none; }
   .cp-bd[data-k="notice"], .cp-bd[data-k="ng"], .cp-bd[data-k="list"]{ padding-top:23px; padding-bottom:23px; }
@@ -169,6 +169,10 @@
   .blk.bx + .blk{ margin-top:30px; }
   .blk + .blk.tgb{ margin-top:30px; }
   .blk.bx .lead{ margin-bottom:6px; }
+  .blk.bx .li-b{ padding-left:10px; border-left:0; color:var(--k); }
+  .blk.bx .lst li{ padding-left:0; }
+  .blk.bx .lst li::before{ display:none; }
+  .blk.bx .li-t .nt{ margin-left:.55em; }
   .blk.in{ padding-bottom:8px; }
   .blk h4{
     margin:0 0 10px; display:inline-block; background:var(--k); color:var(--w); border-radius:999px; padding:4px 12px;
@@ -396,10 +400,9 @@ const DATA = {
           { name:'미카게 이즈미', img:'https://vance.love/manual/img/p-izumi.jpg', alt:'御影泉', meta:'24 · 159cm', desc:['메지로 역 인근 편의점 아르바이트생','현재 취업 준비 중!'] },
         ] },
       ] },
-      { box:true, lead:'그 외 찍먹 이력...', list:[
-        { t:'MORTEX CORP · @208X195', sub:['바나비 X 시그마'] },
-        { t:'줄리언 · @hinya', sub:['줄리언 보스 X 엘리사 버드'] },
-        { t:'이 세계는 불공평하다 · @hokill', sub:['엘리온 드 벨로아 X 엘로이즈 발렌티에'], link:'https://vance.zip/wiu' },
+      { box:true, lead:'그 외 언급 있는 페어', list:[
+        { t:'줄리언 @hinya', sub:['줄리언 보스 X 엘리사 버드'] },
+        { t:'이 세계는 불공평하다 @hokill', sub:['엘리온 드 벨로아 X 엘로이즈 발렌티에 X 레녹스 칼베르트'], link:'https://vance.zip/wiu' },
       ] },
       { h:'Dream', inset:true, rows:[['MAIN','CBC ONLY'],['SUB','OPEN']], list:[
         '**타임라인 내 찍먹 및 겹드림 모두 OK**, 트친소 흔적 OK',
@@ -423,7 +426,7 @@ const DATA = {
           '노골적으로 성적인 표현이 필터링 없이 자주 보일 경우 종종 뮤트합니다...',
         ] },
         '기존 트친 제외 FF 200 이상의 공개 계정',
-        { t:'공개 계정에서의 NSFW 트윗 / 필터링 없는 15+ 이미지 게시', sub:[
+        { t:'필터링 없는 15+ 이미지 게시', sub:[
           '란제리 등의 노출 많은 복장 및 진한 키스 이상의 스킨십 이미지 필터링 없이 올라오면 즉시 정리합니다',
         ] },
         { t:'AI 생성물이 앵챗판 밖으로 흘러가는 것을 방치하는 행위 및 관련 불판 조장', sub:[
@@ -471,6 +474,8 @@ const screenEl = $('#main');
 const ov = $('#ov');
 const pv = $('#pv');
 let PV = [];
+let fit = null;
+const place = () => { if (fit) ov.style.setProperty('--cp-top', Math.round(Math.max(0, fit.y + Math.max(14, (fit.h - ov.querySelector('.cp').offsetHeight) / 2))) + 'px'); };
 
 const br = s => esc(s).replace(/\n/g, '<br>');
 function rowsHtml(rows, sm){ return `<dl class="rows${sm ? ' sm' : ''}">${rows.map(([k, v]) => `<dt>${br(k)}</dt><dd>${br(v).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\(@[^)]+\)/g, '<span class="nt">$&</span>')}</dd>`).join('')}</dl>`; }
@@ -530,7 +535,7 @@ function wireSearch(inp, rows){
 function openPop(k){
   const d = DATA[k]; if (!d) return;
   $('#cpNo').textContent = k === 'nb' && $('.nfo').offsetParent ? 'i' : d.no; ov.classList.toggle('slot', !!d.slot); $('#cpName').textContent = d.name; $('#cpSub').textContent = d.sub || '';
-  closePv(); PV = [];
+  closePv(); PV = []; fit = null; ov.style.removeProperty('--cp-max');
   $('#cpBd').innerHTML = d.blocks.map(blockHtml).join('');
   $('#cpBd').dataset.k = k; $('#cpBd').scrollTop = 0; ov.querySelector('.cp').style.minHeight = '';
   $('#cpBd').querySelectorAll('.srch input').forEach((inp, i) => wireSearch(inp, d.blocks.filter(b => b.search)[i].rows));
@@ -543,10 +548,11 @@ function openPop(k){
       const done = () => ov.classList.remove('wait');
       const io = new IntersectionObserver(([en]) => {
         io.disconnect(); clearTimeout(t);
-        const vis = en.intersectionRect, cp = ov.querySelector('.cp');
+        const vis = en.intersectionRect;
         if (vis.height > 40){
-          const h = cp.offsetHeight, y = vis.top - en.boundingClientRect.top - parseFloat(getComputedStyle(ov).paddingTop);
-          ov.style.setProperty('--cp-top', Math.round(Math.max(0, y + Math.max(14, (vis.height - h) / 2))) + 'px');
+          ov.style.setProperty('--cp-max', Math.max(240, Math.round(vis.height - 28)) + 'px');
+          fit = { y:vis.top - en.boundingClientRect.top - parseFloat(getComputedStyle(ov).paddingTop), h:vis.height };
+          place();
         }
         done(); refit();
       });
@@ -583,7 +589,7 @@ function refit(){
   const over = Math.max(ov.querySelector('.cp').getBoundingClientRect().bottom, pc ? pc.getBoundingClientRect().bottom : 0) + 14 - sr.bottom;
   if (over > 0) screenEl.style.minHeight = Math.ceil(sr.height + over) + 'px';
 }
-if ('ResizeObserver' in window) new ResizeObserver(refit).observe(ov.querySelector('.cp'));
+if ('ResizeObserver' in window) new ResizeObserver(() => { if (ov.classList.contains('slot')) place(); refit(); }).observe(ov.querySelector('.cp'));
 cards.forEach(c => c.addEventListener('click', () => openPop(c.dataset.k)));
 $('#cpBd').addEventListener('click', e => {
   const lh = e.target.closest('.li-h');
