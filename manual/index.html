@@ -236,6 +236,17 @@
   .tg-i{ flex:none; width:20px; height:20px; border-radius:50%; background:var(--k); display:grid; place-items:center; }
   .tg-i svg{ width:8px; height:8px; fill:none; stroke:var(--w); stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
   .tg-h:focus-visible{ outline:none; background:#f2f2f2; }
+  .sbs{ margin-top:6px; padding:0 13px 0 15px; }
+  .sb-l{ display:block; margin-bottom:5px; font-family:var(--en); font-size:9px; font-weight:700; letter-spacing:.06em; line-height:1.3; color:#777; }
+  .sbs ul{ list-style:none; margin:0; padding:0; }
+  .sb{ border-top:1px solid #d6d6d6; }
+  .sb:last-child{ border-bottom:1px solid #d6d6d6; }
+  .sb .tg-h{ gap:8px; padding:7px 0; }
+  .sb-t{ flex:1; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:1px 8px; }
+  .sb-n{ flex:1 1 auto; min-width:0; font-family:var(--en); font-size:12px; font-weight:600; line-height:1.3; }
+  .sb-a{ flex:none; margin-left:auto; font-family:var(--en); font-size:10px; font-weight:500; line-height:1.3; color:#777; }
+  .sb .tg-i{ flex:none; width:auto; height:auto; background:none; }
+  .sb .tg-i svg{ width:9px; height:9px; stroke:var(--k); stroke-width:1.8; }
 
   .pv{ position:absolute; inset:0; z-index:2; display:none; align-items:center; justify-content:center; padding:24px; background:rgba(255,255,255,.88); }
   .pv.on{ display:flex; }
@@ -395,19 +406,20 @@ const DATA = {
           { name:'멜라니 리지웨이', img:'https://vance.love/manual/img/p-melanie.jpg', alt:'Melanie Ridgway', meta:'24 · 169cm', desc:['제3돔 후방 연구소 소속 일반 연구원','한국계 미국인, 현재 박사 과정 진행 중'] },
           { name:'루이 브로되르', img:'https://vance.love/manual/img/p-louis.jpg', alt:'Louis Brodeur', meta:'24 · 186cm', desc:['컨소시엄 제1전진조사대 의무관 겸 현장 해부·표본 채취 담당','뤼크 브로되르의 동생, 화성에서 취업 사기를 당해 억울함 폭발'] },
         ] },
+        { handle:'이 세계는 불공평하다 · @hokill', names:'엘리온 드 벨로아 X 엘로이즈 발렌티에', title:'THIS WORLD IS UNFAIR', tags:['로맨스판타지','원작 자각','정쟁','혐관'], link:'https://vance.zip/wiu', ppl:[
+          { name:'엘리온 드 벨로아', img:'https://vance.love/manual/img/p-elion.jpg', alt:'ELION DE BELLOA', meta:'26 · 186cm', desc:['권위적이고 오만한 제국의 황태자','엘로이즈의 약혼자이나 오랜 기간 무관심으로 일관'] },
+          { name:'엘로이즈 발렌티에', img:'https://vance.love/manual/img/p-eloise.jpg', alt:'ELOISE VALENTIER', meta:'24 · 168cm', desc:['냉정하고 오만한 발렌티에 공작 영애','단두대에서 처형당한 직후 사냥대회 날로 회귀'] },
+        ] },
         { handle:'OC PAIR', names:'히가타 키요시 X 미카게 이즈미', title:'키즈 · KISS ME', tags:['일본, 도쿄','로맨스릴러'], link:'https://vance.zip/kizu', ppl:[
           { name:'히가타 키요시', img:'https://vance.love/manual/img/p-kiyoshi.jpg', alt:'樋片清司', meta:'29 · 178cm', desc:['토에이 파이낸스 소속 채권추심원','직업 만족도 200%!'] },
           { name:'미카게 이즈미', img:'https://vance.love/manual/img/p-izumi.jpg', alt:'御影泉', meta:'24 · 159cm', desc:['메지로 역 인근 편의점 아르바이트생','현재 취업 준비 중!'] },
         ] },
       ] },
-      { box:true, lead:'그 외 언급 있는 페어', list:[
-        { t:'줄리언 @hinya', sub:['줄리언 보스 X 엘리사 버드'] },
-        { t:'이 세계는 불공평하다 @hokill', sub:['엘리온 드 벨로아 X 엘로이즈 발렌티에 X 레녹스 칼베르트'], link:'https://vance.zip/wiu' },
-      ] },
       { h:'Dream', inset:true, rows:[['MAIN','CBC ONLY'],['SUB','OPEN']], list:[
         '**타임라인 내 찍먹 및 겹드림 모두 OK**, 트친소 흔적 OK',
         '단, 밴스의 경우 트친소를 제외하고 **탐넘 겹OO 유입 일절 보고 싶지 않습니다.**',
         { t:'서브 드림은 유입 및 직멘 포함 모든 종류의 배려 필요 없음', sub:[
+          '불시에 생겼다가 내려가기도 합니다...',
           '얼마든지 지우셔도 괜찮지만 상대 분이 1T1D 원하실 경우 저를 정리해주세요!',
         ] },
         { t:'메인 드림 기준 1T1D 지향', sub:[
@@ -496,7 +508,12 @@ function blockHtml(b){
   if (b.rows) h += rowsHtml(b.rows, b.sm);
   if (b.search) h += `<p class="srch-no" hidden>검색 결과 없음</p>`;
   if (b.list) h += `<ul class="lst">${b.list.map(itemHtml).join('')}</ul>`;
-  if (b.toggles) h += `<div class="tgs">${b.toggles.map(t => `<div class="tg${t.main ? ' main' : ''}"><button class="tg-h" aria-haspopup="dialog" data-pv="${PV.push(t) - 1}"><span class="tg-t"><small><span class="tg-r">${t.main ? 'MAIN' : 'SUB'}</span>${t.tag ? `<span class="tg-r">${esc(t.tag)}</span>` : ''}${esc(t.handle)}</small><b>${esc(t.names)}</b></span><span class="tg-i"><svg viewBox="0 0 8 8"><path d="M1 4H7M4.4 1.4 7 4 4.4 6.6"/></svg></span></button></div>`).join('')}</div>`;
+  if (b.toggles){
+    const big = t => `<div class="tg main"><button class="tg-h" aria-haspopup="dialog" data-pv="${PV.push(t) - 1}"><span class="tg-t"><small><span class="tg-r">MAIN</span>${t.tag ? `<span class="tg-r">${esc(t.tag)}</span>` : ''}${esc(t.handle)}</small><b>${esc(t.names)}</b></span><span class="tg-i"><svg viewBox="0 0 8 8"><path d="M1 4H7M4.4 1.4 7 4 4.4 6.6"/></svg></span></button></div>`;
+    const thin = t => `<li class="sb"><button class="tg-h" aria-haspopup="dialog" data-pv="${PV.push(t) - 1}"><span class="sb-t"><b class="sb-n">${esc(t.names)}</b><small class="sb-a">${esc(t.handle)}</small></span><span class="tg-i"><svg viewBox="0 0 8 8"><path d="M1 4H7M4.4 1.4 7 4 4.4 6.6"/></svg></span></button></li>`;
+    const mains = b.toggles.filter(t => t.main), subs = b.toggles.filter(t => !t.main);
+    h += `<div class="tgs">${mains.map(big).join('')}${subs.length ? `<div class="sbs"><span class="sb-l">SUB</span><ul>${subs.map(thin).join('')}</ul></div>` : ''}</div>`;
+  }
   return h + '</div>';
 }
 function wireSearch(inp, rows){
