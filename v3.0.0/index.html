@@ -75,6 +75,10 @@
   .sub{ margin:0 0 10px; font-size:11px; }
   .lead{ margin:0; font-size:12px; font-weight:600; }
   .nt{ color:var(--g2); }
+  .fmt{ margin:0 0 10px; padding:0; list-style:none; font-size:11px; }
+  .fmt li{ padding-left:10px; text-indent:-10px; }
+  .fmt li::before{ content:"- "; }
+  .fmt a{ color:inherit; text-decoration:underline; text-underline-offset:2px; }
   .err{ margin:8px 0 0; font-size:11px; font-weight:700; }
   .err:empty{ display:none; }
 
@@ -115,6 +119,14 @@
   /* 진행 */
   .msg{ margin:0; font-size:15px; font-weight:800; line-height:1.3; }
   .time{ font-size:11px; font-weight:600; color:var(--g); font-variant-numeric:tabular-nums; }
+  .gauge{ display:flex; align-items:center; gap:10px; margin:14px 0 0; }
+  .gauge-bar{ flex:1; height:14px; border:var(--ln) solid var(--k); border-radius:999px; overflow:hidden; }
+  .gauge-bar i{ display:block; height:100%; width:0; background:var(--k); transition:width .8s linear; }
+  .gauge b{ flex:none; min-width:44px; text-align:right; font-size:15px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .stat{ display:grid; grid-template-columns:1fr 1fr; margin:14px 0 0; border-top:1px solid var(--hair); }
+  .stat div{ padding:8px 0; border-bottom:1px solid var(--hair); }
+  .stat dt{ font-size:10px; font-weight:600; color:var(--g); }
+  .stat dd{ margin:2px 0 0; font-size:13px; font-weight:800; font-variant-numeric:tabular-nums; }
   .steps{ list-style:none; margin:16px 0 0; padding:0; }
   .steps li{ display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px solid var(--hair); font-size:12px; font-weight:600; color:#b3b3b3; }
   .steps li:last-child{ border-bottom:1px solid var(--hair); }
@@ -224,9 +236,14 @@
       </div>
       <div class="blk">
         <h4>대화 내역</h4>
+        <ul class="fmt">
+          <li><a href="https://luvlog.me/vance/261207-1" target="_blank" rel="noopener">케이브덕 추출기</a> (jsonl)</li>
+          <li>엘린 자체 내보내기 기능 (txt)</li>
+          <li>상기 형식 외의 다른 포맷의 데이터는 지원하지 않습니다.</li>
+        </ul>
         <label class="file" id="drop">
-          <input id="file" type="file" accept=".jsonl,.json,application/json,text/plain" hidden>
-          <span class="ft"><small id="file-meta">jsonl · 8MB 이하</small><b id="file-label">파일 선택</b></span>
+          <input id="file" type="file" accept=".jsonl,.json,.txt,application/json,text/plain" hidden>
+          <span class="ft"><small id="file-meta">jsonl · txt · 8MB 이하</small><b id="file-label">파일 선택</b></span>
           <span class="ic"><svg viewBox="0 0 10 10"><path d="M5 1.5v7M1.5 5h7"/></svg></span>
         </label>
         <p class="err" id="file-err"></p>
@@ -253,12 +270,22 @@
     </div>
     <div class="cp-bd">
       <div class="blk">
-        <p class="msg" id="wait-msg">대기 중</p>
-        <span class="time" id="wait-time"></span>
+        <p class="msg" id="wait-head">논문을 생성하고 있습니다.</p>
+        <span class="time" id="wait-msg">대기 중</span>
+        <div class="gauge" id="gauge">
+          <div class="gauge-bar"><i id="g-fill"></i></div>
+          <b id="g-pct">0%</b>
+        </div>
+        <dl class="stat" id="stat">
+          <div><dt>평균 소요</dt><dd id="st-avg">–</dd></div>
+          <div><dt>현재 순서</dt><dd id="st-turn">–</dd></div>
+          <div><dt>예상 종료</dt><dd id="st-eta">–</dd></div>
+          <div><dt>경과</dt><dd id="st-el">–</dd></div>
+        </dl>
         <ol class="steps" id="steps">
           <li>기록 읽기</li><li>연구 주제 선정</li><li>초안 작성</li><li>퇴고</li><li>삽화</li><li>조판</li>
         </ol>
-        <p class="sub nt" id="wait-sub" style="margin:14px 0 0">몇 분 정도 걸립니다. 이 주소로 다시 들어오면 이어서 볼 수 있습니다.</p>
+        <p class="sub nt" id="wait-sub" style="margin:14px 0 0">화면을 닫아도 작성은 계속됩니다. 이 주소로 다시 들어오면 이어서 볼 수 있습니다.</p>
         <p class="err" id="wait-err"></p>
         <div class="acts" id="wait-actions" hidden>
           <button class="go" id="retry">다시 시도</button>
@@ -435,8 +462,36 @@
     }
     return out;
   }
+  // 엘린 내보내기 txt: 머리말(캐릭터/페르소나 이름) → 첫 응답 → "[턴 n]" 유저 발화 "---" 응답
+  function parseTxt(text) {
+    const out = { user_name: '', character_name: '', messages: [] };
+    const src = text.replace(/\r\n?/g, '\n');
+    const parts = src.split(/^\[턴 \d+\][ \t]*$/m);
+    if (parts.length < 2) return out;
+    let head = parts[0];
+    const grab = (key) => {
+      const m = head.match(new RegExp('^' + key + '[ \\t]*:[ \\t]*(.*)$', 'm'));
+      if (m) head = head.replace(m[0], '');
+      return m ? m[1].trim() : '';
+    };
+    out.character_name = grab('캐릭터');
+    grab('채팅방 이름');
+    out.user_name = grab('페르소나 이름');
+    if (head.trim()) out.messages.push({ u: 0, t: head.trim() });
+    for (const turn of parts.slice(1)) {
+      const m = turn.match(/^---[ \t]*$/m);
+      const user = (m ? turn.slice(0, m.index) : turn)
+        .replace(/^[ \t]*Continue the conversation naturally\b.*$/gim, '')   // 자동 이어쓰기 문구
+        .replace(/^[ \t]*\/\S+[ \t]*/gm, '')                               // 줄 머리의 /명령어
+        .trim();
+      const char = m ? turn.slice(m.index + m[0].length).trim() : '';
+      if (user) out.messages.push({ u: 1, t: user });
+      if (char) out.messages.push({ u: 0, t: char });
+    }
+    return out;
+  }
   const drop = $('drop');
-  const clearFile = () => { $('file-label').textContent = '파일 선택'; $('file-meta').textContent = 'jsonl · 8MB 이하'; };
+  const clearFile = () => { $('file-label').textContent = '파일 선택'; $('file-meta').textContent = 'jsonl · txt · 8MB 이하'; };
   ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) pick(f); });
@@ -445,8 +500,10 @@
     parsed = null; $('go').disabled = true; $('file-err').textContent = ''; clearFile();
     if (!f) return;
     if (f.size > MAX_FILE) { $('file-err').textContent = '파일이 8MB를 넘습니다.'; return; }
-    const p = parseLog(await f.text());
-    if (p.messages.length < 6) { $('file-err').textContent = '대화 내역을 읽지 못했습니다. jsonl 형식인지 확인해 주세요.'; return; }
+    const text = await f.text();
+    let p = parseLog(text);
+    if (p.messages.length < 6) p = parseTxt(text);
+    if (p.messages.length < 6) { $('file-err').textContent = '대화 내역을 읽지 못했습니다. 지원하는 형식(jsonl · txt)인지 확인해 주세요.'; return; }
     parsed = p;
     $('file-label').textContent = f.name;
     $('file-meta').textContent = (f.size / 1048576).toFixed(1) + 'MB · 메시지 ' + p.messages.length.toLocaleString() + '개';
@@ -458,7 +515,7 @@
   $('go').onclick = async () => {
     if (!parsed) return;
     $('go').disabled = true; $('go-err').textContent = '';
-    const characters = [...document.querySelectorAll('.char')].map(el => ({
+    const characters = [...document.querySelectorAll('#chars .char')].map(el => ({
       name: el.querySelector('.c-name').value.trim(), appearance: el.querySelector('.c-app').value.trim(),
     })).filter(c => c.name && c.appearance);
     try {
@@ -576,17 +633,33 @@
     const at = ORDER.indexOf(j.stage);
     for (let i = 0; i < steps.length; i++) steps[i].className = i < at ? 'done' : (i === at ? 'now' : '');
     const failed = j.status === 'error';
-    const sec = Math.max(0, Math.floor(Date.now() / 1000 - (j.created || 0)));
+    last = j;
     $('wait-id').textContent = j.paper_id || '';
-    $('wait-time').textContent = failed || !j.created ? '' : Math.floor(sec / 60) + '분 ' + String(sec % 60).padStart(2, '0') + '초 경과';
-    $('wait-msg').textContent = failed ? '생성하지 못했습니다'
-      : j.status === 'queued' ? '대기 중' + (j.position ? ' (' + j.position + '번째)' : '') : (j.message || '진행 중');
+    $('wait-head').textContent = failed ? '생성하지 못했습니다' : '논문을 생성하고 있습니다.';
+    $('wait-msg').textContent = failed ? '' : j.status === 'queued' ? '대기 중' : (j.message || '진행 중');
+    $('gauge').hidden = $('stat').hidden = failed;
+    const pct = Math.max(0, Math.min(99, j.progress || 0));
+    $('g-fill').style.width = pct + '%';
+    $('g-pct').textContent = pct + '%';
+    $('st-avg').textContent = j.avg_sec ? '약 ' + Math.max(1, Math.round(j.avg_sec / 60)) + '분' : '–';
+    $('st-turn').textContent = j.status === 'queued' ? (j.position || 1) + '번째 대기'
+      : j.status === 'waiting' ? '잠시 대기' : '작성 중';
+    $('st-eta').textContent = j.eta
+      ? new Date(j.eta * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' 무렵' : '–';
+    elapsed();
     $('wait-err').textContent = failed ? (j.error || '') : '';
     $('wait-actions').hidden = !failed;
     $('retry').hidden = !j.can_retry;
     $('wait-sub').hidden = failed;
     if (failed) clearInterval(timer);
   }
+  let last = null;
+  function elapsed() {
+    if (!last || !last.created || $('s-wait').hidden) return;
+    const sec = Math.max(0, Math.floor(Date.now() / 1000 - last.created));
+    $('st-el').textContent = Math.floor(sec / 60) + '분 ' + String(sec % 60).padStart(2, '0') + '초';
+  }
+  setInterval(elapsed, 1000);
   function watch(id) {
     clearInterval(timer);
     const tick = async () => {
