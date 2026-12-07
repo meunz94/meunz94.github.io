@@ -74,12 +74,16 @@
     font-size:10px; font-weight:700; letter-spacing:.04em; line-height:1.3; text-transform:uppercase; }
   .sub{ margin:0 0 10px; font-size:11px; }
   .lead{ margin:0; font-size:12px; font-weight:600; }
+  .info-at{ position:relative; }
+  .info{ width:15px; height:15px; margin:3px 0 0 5px; padding:0; vertical-align:top; border:1.5px solid var(--k); border-radius:50%; background:var(--w); color:var(--k); font:italic 700 9px/1 Georgia, "Times New Roman", serif; cursor:pointer; }
+  .info:hover, .info:focus-visible, .info[aria-expanded="true"]{ background:var(--k); color:var(--w); outline:none; }
+  .info-tip{ position:absolute; z-index:5; top:27px; left:15px; right:13px; margin:0; padding:10px 12px; border:1.5px solid var(--k); border-radius:12px; background:var(--w); font-size:11px; font-weight:500; line-height:1.6; }
   .nt{ color:var(--g2); }
   .fmt{ margin:0 0 10px; padding:0; list-style:none; font-size:11px; }
   .fmt li{ padding-left:10px; text-indent:-10px; }
   .fmt li::before{ content:"- "; }
   .fmt a{ color:inherit; text-decoration:underline; text-underline-offset:2px; }
-  .err{ margin:8px 0 0; font-size:11px; font-weight:700; }
+  .err{ margin:8px 0 0; font-size:11px; font-weight:700; white-space:pre-line; }
   .err:empty{ display:none; }
 
   /* 입력 */
@@ -266,8 +270,9 @@
       <div class="blk">
         <p class="lead">Dr. 밴스가 여러분의 페어 대화 로그를 보고 논문을 작성해요.<br>주요 서사 위주로 담긴 1000턴 이내의 대화 로그를 권장합니다.</p>
       </div>
-      <div class="blk">
-        <h4>대화 내역</h4>
+      <div class="blk info-at">
+        <h4>대화 내역</h4><button type="button" class="info" id="info-btn" aria-label="대화 내역 안내" aria-expanded="false">i</button>
+        <p class="info-tip" id="info-tip" hidden>대화 내역은 LLM API가 호출되는 순간까지만 사용되며, 결과물이 생성된 직후 원본 대화 내역은 서버에서 삭제됩니다. 생성된 결과물은 12/09로 넘어가는 자정까지 보존되며 이후 서버 종료와 함께 자동으로 삭제됩니다. 따라서, 중요한 결과물은 오늘 내로 다운로드 받아주세요!</p>
         <ul class="fmt">
           <li><a href="https://luvlog.me/vance/261207-1" target="_blank" rel="noopener">케이브덕 추출기</a> (jsonl)</li>
           <li>엘린 자체 내보내기 기능 (txt)</li>
@@ -407,12 +412,17 @@
     drop(id) { mine.save(mine.all().filter(x => x.id !== id)); },
   };
 
+  // 방문자에게 보이는 오류 문구는 하나로 통일한다(자세한 내용은 서버 로그에만 남는다)
+  const FAIL = '일시적인 오류로 생성하지 못했습니다. 다시 시도해 주세요.\n같은 오류가 반복되면 페이지 제작자에게 문의해주세요.';
   async function api(path, body) {
-    const r = await fetch(API + path, body === undefined ? {} : {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    let r;
+    try {
+      r = await fetch(API + path, body === undefined ? {} : {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch (e) { throw new Error(FAIL); }
     let d = {};
     try { d = await r.json(); } catch (e) {}
-    if (!r.ok) throw new Error(d.error || '요청에 실패했습니다 (' + r.status + ')');
+    if (!r.ok) throw new Error(r.status < 500 && d.error ? d.error : FAIL);
     return d;
   }
 
@@ -498,6 +508,10 @@
   $('m-greet').onclick = async () => { if (!(store.get('vp_greet') && await openGreets())) greetPop(true); };
   $('g-write').onclick = () => greetPop(true);
   $('g-x').onclick = () => greetPop(false);
+  const infoPop = on => { $('info-tip').hidden = !on; $('info-btn').setAttribute('aria-expanded', on ? 'true' : 'false'); };
+  $('info-btn').onclick = e => { e.stopPropagation(); infoPop($('info-tip').hidden); };
+  $('info-tip').onclick = e => e.stopPropagation();
+  addEventListener('click', () => infoPop(false));
   $('ov-greet').onclick = e => { if (e.target === $('ov-greet')) greetPop(false); };
   const gCheck = () => { $('g-go').disabled = !($('g-name').value.trim() && $('g-text').value.trim()); };
   $('g-name').oninput = gCheck; $('g-text').oninput = gCheck;
@@ -738,7 +752,7 @@
     $('st-eta').textContent = j.eta
       ? new Date(j.eta * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' 무렵' : '–';
     elapsed();
-    $('wait-err').textContent = failed ? (j.error || '') : '';
+    $('wait-err').textContent = failed ? FAIL : '';
     $('wait-actions').hidden = !failed;
     $('retry').hidden = !j.can_retry;
     $('wait-sub').hidden = $('copy-link').hidden = failed;
