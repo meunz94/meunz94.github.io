@@ -102,6 +102,9 @@
   .gl{ list-style:none; margin:0; padding:0; }
   .gl li{ display:grid; grid-template-columns:150px 1fr; gap:4px 20px; padding:18px 0; border-bottom:1px solid var(--hair); }
   .gl .gh{ display:block; }
+  .gl.pick li{ cursor:pointer; }
+  .gl.pick li:hover p, .gl.pick li:focus-visible p{ text-decoration:underline; text-underline-offset:3px; }
+  .gl.pick li:focus-visible{ outline:none; }
   .gl b{ display:block; font-size:14px; font-weight:700; line-height:1.35; word-break:break-all; }
   .gl time{ display:block; margin-top:3px; font-size:10px; font-weight:500; color:var(--g); font-variant-numeric:tabular-nums; }
   .gl p{ margin:0; font-size:14px; line-height:1.65; white-space:pre-wrap; word-break:break-word; }
@@ -186,6 +189,7 @@
       <div class="menu">
         <button class="mi" id="m-paper">페어 논문 작성하기</button>
         <button class="mi" id="m-greet">축하 인사 남기기</button>
+        <button class="mi" id="m-mine" hidden>내 논문 다시 보기</button>
       </div>
     </div>
     <span class="cn bl">@L1MB1CSYST3M</span>
@@ -205,6 +209,17 @@
   </div>
 </section>
 
+<!-- 내 논문 다시 보기: 이 브라우저에서 만든 논문 목록 -->
+<section class="screen top" id="s-mine" hidden>
+  <div class="gv">
+    <div class="gv-hd">
+      <h2 class="gv-t">내 논문 다시 보기 <span id="mine-count"></span></h2>
+      <button class="cp-x" data-home aria-label="닫기"><svg viewBox="0 0 10 10"><path d="M1.5 1.5 8.5 8.5M8.5 1.5 1.5 8.5"/></svg></button>
+    </div>
+    <ul class="gl pick" id="mine-list"></ul>
+  </div>
+</section>
+
 <!-- 축하 인사: 남기기 팝업 -->
 <div class="ov" id="ov-greet" hidden>
   <div class="cp">
@@ -219,6 +234,23 @@
         <button class="go" id="g-go" style="margin-top:16px" disabled>남기기</button>
         <p class="err" id="g-err"></p>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- 페어 논문 작성하기: 비밀번호 -->
+<div class="ov" id="ov-pw" hidden>
+  <div class="cp">
+    <div class="cp-hd">
+      <div class="cp-ttl"><b>페어 논문 작성하기</b></div>
+      <button class="cp-x" id="pw-x" aria-label="닫기"><svg viewBox="0 0 10 10"><path d="M1.5 1.5 8.5 8.5M8.5 1.5 1.5 8.5"/></svg></button>
+    </div>
+    <div class="cp-bd">
+      <form class="blk" id="pw-form">
+        <div class="char" style="margin-bottom:0"><div class="top"><input type="password" id="pw-in" placeholder="비밀번호" maxlength="60" autocomplete="off"></div></div>
+        <button class="go" id="pw-go" style="margin-top:16px" disabled>확인</button>
+        <p class="err" id="pw-err"></p>
+      </form>
     </div>
   </div>
 </div>
@@ -285,7 +317,8 @@
         <ol class="steps" id="steps">
           <li>기록 읽기</li><li>연구 주제 선정</li><li>초안 작성</li><li>퇴고</li><li>삽화</li><li>조판</li>
         </ol>
-        <p class="sub nt" id="wait-sub" style="margin:14px 0 0">화면을 닫아도 작성은 계속됩니다. 이 주소로 다시 들어오면 이어서 볼 수 있습니다.</p>
+        <p class="sub nt" id="wait-sub" style="margin:14px 0 0">화면을 닫아도 작성은 계속됩니다. 이 주소로 다시 들어오면 이어서 볼 수 있습니다. 만약 다른 브라우저로 이어서 보고 싶다면, 아래 링크를 복사해주세요.</p>
+        <button class="pill" id="copy-link" type="button" style="margin-top:10px">이어 보기 링크 복사</button>
         <p class="err" id="wait-err"></p>
         <div class="acts" id="wait-actions" hidden>
           <button class="go" id="retry">다시 시도</button>
@@ -357,9 +390,22 @@
     get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} },
   };
-  const sections = ['s-home', 's-glist', 's-form', 's-wait', 's-done'];
-  const show = id => { sections.forEach(s => $(s).hidden = s !== id); scrollTo(0, 0); };
+  const sections = ['s-home', 's-glist', 's-mine', 's-form', 's-wait', 's-done'];
+  const show = id => { sections.forEach(s => $(s).hidden = s !== id); if (id === 's-home') $('m-mine').hidden = !mine.all().length; scrollTo(0, 0); };
   let parsed = null, timer = null;
+  // 이 브라우저에서 만든(또는 링크로 연) 논문 목록 — 최근 것이 앞
+  const mine = {
+    all: () => { try { const a = JSON.parse(store.get('vp_jobs') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } },
+    save: a => store.set('vp_jobs', JSON.stringify(a.slice(0, 30))),
+    put(j) {
+      const a = mine.all(), i = a.findIndex(x => x.id === j.id);
+      const it = Object.assign(i < 0 ? { id: j.id, at: Math.floor(j.created || Date.now() / 1000) } : a[i],
+        { pid: j.paper_id || '', title: j.title || '', status: j.status || '' });
+      if (i < 0) a.unshift(it); else a[i] = it;
+      mine.save(a);
+    },
+    drop(id) { mine.save(mine.all().filter(x => x.id !== id)); },
+  };
 
   async function api(path, body) {
     const r = await fetch(API + path, body === undefined ? {} : {
@@ -384,7 +430,51 @@
       $('visit').textContent = 'No. ' + d.n;
     } catch (e) {}
   })();
-  $('m-paper').onclick = () => show('s-form');
+  // 페어 논문 작성하기: 비밀번호는 서버가 확인한다(이 페이지에는 들어 있지 않다)
+  const pwPop = on => { $('ov-pw').hidden = !on; $('pw-err').textContent = ''; if (on) { $('pw-in').value = ''; $('pw-go').disabled = true; $('pw-in').focus(); } };
+  $('m-paper').onclick = async () => {
+    try { await api('/api/check', { code: store.get('vp_code') || '' }); show('s-form'); }
+    catch (e) { store.set('vp_code', null); pwPop(true); }
+  };
+  $('pw-x').onclick = () => pwPop(false);
+  $('ov-pw').onclick = e => { if (e.target === $('ov-pw')) pwPop(false); };
+  $('pw-in').oninput = () => { $('pw-go').disabled = !$('pw-in').value.trim(); };
+  $('pw-form').onsubmit = async e => {
+    e.preventDefault();
+    const code = $('pw-in').value.trim();
+    if (!code) return;
+    $('pw-go').disabled = true; $('pw-err').textContent = '';
+    try { await api('/api/check', { code }); store.set('vp_code', code); pwPop(false); show('s-form'); }
+    catch (err) { $('pw-err').textContent = err.message; $('pw-go').disabled = false; }
+  };
+  // 내 논문 다시 보기
+  function drawMine() {
+    const items = mine.all(), ul = $('mine-list');
+    ul.innerHTML = '';
+    for (const it of items) {
+      const li = document.createElement('li'); li.tabIndex = 0;
+      const h = document.createElement('div'); h.className = 'gh';
+      const b = document.createElement('b'); b.textContent = it.pid || '';
+      const d = new Date((it.at || 0) * 1000), z = n => String(n).padStart(2, '0');
+      const t = document.createElement('time'); t.textContent = z(d.getMonth() + 1) + '.' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes());
+      const p = document.createElement('p');
+      p.textContent = it.status === 'done' ? (it.title || '완성') : it.status === 'error' ? '생성하지 못했습니다' : '작성 중';
+      h.append(b, t); li.append(h, p);
+      const open = () => { store.set('vp_job', it.id); watch(it.id); };
+      li.onclick = open; li.onkeydown = e => { if (e.key === 'Enter') open(); };
+      ul.appendChild(li);
+    }
+    $('mine-count').textContent = items.length;
+  }
+  $('m-mine').onclick = async () => {
+    drawMine(); show('s-mine');
+    // 서버에서 최신 상태를 받아 목록을 고친다 (없어진 것은 뺀다)
+    await Promise.all(mine.all().map(async it => {
+      try { mine.put(await api('/api/jobs/' + it.id)); }
+      catch (e) { if (/찾을 수 없/.test(e.message)) mine.drop(it.id); }
+    }));
+    if (!$('s-mine').hidden) drawMine();
+  };
   // 축하 인사: 남기면 열쇠(k)를 받고, 그 열쇠가 있어야 다른 사람의 인사를 볼 수 있다
   async function openGreets() {
     let items;
@@ -519,7 +609,7 @@
       name: el.querySelector('.c-name').value.trim(), appearance: el.querySelector('.c-app').value.trim(),
     })).filter(c => c.name && c.appearance);
     try {
-      const j = await api('/api/jobs', Object.assign({ characters }, parsed));
+      const j = await api('/api/jobs', Object.assign({ characters, code: store.get('vp_code') || '' }, parsed));
       store.set('vp_job', j.id);
       watch(j.id);
     } catch (e) {
@@ -616,6 +706,7 @@
   // ── 진행 상태
   const ORDER = ['summarize', 'concept', 'write', 'polish', 'illustrate', 'typeset'];
   function render(j) {
+    if (j && j.id) mine.put(j);
     if (j.status === 'done') {
       clearInterval(timer);
       $('p-id').textContent = j.paper_id || '';
@@ -650,9 +741,27 @@
     $('wait-err').textContent = failed ? (j.error || '') : '';
     $('wait-actions').hidden = !failed;
     $('retry').hidden = !j.can_retry;
-    $('wait-sub').hidden = failed;
+    $('wait-sub').hidden = $('copy-link').hidden = failed;
     if (failed) clearInterval(timer);
   }
+  $('copy-link').onclick = async () => {
+    const id = store.get('vp_job');
+    if (!id) return;
+    const url = location.origin + location.pathname + '#job=' + id;
+    const b = $('copy-link');
+    try { await navigator.clipboard.writeText(url); }
+    catch (e) {
+      const t = document.createElement('textarea');
+      t.value = url; t.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(t); t.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e2) {}
+      t.remove();
+      if (!ok) { prompt('아래 주소를 복사해 주세요.', url); return; }
+    }
+    b.textContent = '복사했습니다';
+    setTimeout(() => { b.textContent = '이어 보기 링크 복사'; }, 1800);
+  };
   let last = null;
   function elapsed() {
     if (!last || !last.created || $('s-wait').hidden) return;
@@ -665,7 +774,7 @@
     const tick = async () => {
       try { render(await api('/api/jobs/' + id)); }
       catch (e) {
-        if (/찾을 수 없/.test(e.message)) { clearInterval(timer); store.set('vp_job', null); start(); }
+        if (/찾을 수 없/.test(e.message)) { clearInterval(timer); mine.drop(id); store.set('vp_job', null); start(); }
       }
     };
     tick();
