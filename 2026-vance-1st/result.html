@@ -728,8 +728,14 @@ if (VIEW === 'save') {
     const down = (blob, name) => { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
     btn.onclick = async () => {
       if (!imgs) return;
-      if (touch && navigator.canShare && navigator.canShare({ files: imgs })) {
+      // 아이폰·아이패드는 공유 시트에 '이미지 저장'이 있어 그쪽으로, 그 밖의 터치 기기(안드로이드)는 공유 시트가 보내기 전용이라 두 장을 바로 내려받는다
+      const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (touch && ios && navigator.canShare && navigator.canShare({ files: imgs })) {
         try { await navigator.share({ files: imgs }); msg.textContent = ''; return; } catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      if (touch && !ios) {
+        down(imgs[0], imgs[0].name); await new Promise((r) => setTimeout(r, 900)); down(imgs[1], imgs[1].name);
+        msg.textContent = '두 장을 내려받았습니다. 한 장만 받아졌다면 이미지를 길게 눌러 저장해 주세요'; return;
       }
       // zip 안의 파일 이름은 영문으로 둔다(한글 이름은 일부 압축 풀기 프로그램에서 깨진다)
       const data = await Promise.all(imgs.map(async (f, k) => ({ name: `recap_${k + 1}.png`, data: new Uint8Array(await f.arrayBuffer()) })));
