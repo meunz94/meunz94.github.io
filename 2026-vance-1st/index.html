@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pair Recap</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  :root { --ink: #14140f; --paper: #f3efe2; --sub: rgba(20,20,15,.6); --line: rgba(20,20,15,.2);
+          --en: "Pretendard", system-ui, sans-serif; --ko: "Pretendard", system-ui, sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0c0c0a; color: var(--ink); font-family: var(--ko); -webkit-font-smoothing: antialiased; min-height: 100dvh; padding: 28px 20px 48px; }
+  .wrap { width: min(100%, 860px); margin: 0 auto; display: none; flex-direction: column; gap: 12px; }
+  .wrap.on { display: flex; }
+  .k { font: 800 11px/1 var(--en); letter-spacing: .16em; text-transform: uppercase; color: var(--sub); }
+  .panel { background: var(--paper); border-radius: 22px; padding: 26px 28px; }
+
+  /* 머리 */
+  .hero { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 24px; padding: 30px 28px 26px; }
+  .hero h1 { font: 900 clamp(56px, 13vw, 112px)/.86 var(--en); letter-spacing: -.02em; text-transform: uppercase; margin-top: 14px; }
+  .hero p { font: 500 14px/1.65 var(--ko); color: var(--sub); max-width: 290px; word-break: keep-all; padding-bottom: 6px; }
+
+  /* 단계 머리 */
+  .step { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 14px; border-bottom: 2px solid var(--ink); margin-bottom: 18px; }
+  .step h2 { font: 800 21px/1.2 var(--ko); letter-spacing: -.02em; }
+  .hint { font: 500 12.5px/1.55 var(--ko); color: var(--sub); word-break: keep-all; }
+  .err { font: 600 13px/1.5 var(--ko); color: #a3322f; }
+  .err:empty { display: none; }
+
+  /* 파일 */
+  .drop { display: flex; justify-content: space-between; align-items: center; gap: 16px; border: 2px dashed var(--line); border-radius: 15px; padding: 20px 20px; cursor: pointer; }
+  .drop:hover, .drop.over { border-color: var(--ink); }
+  .drop b { font: 800 18px/1.3 var(--ko); letter-spacing: -.02em; word-break: break-all; }
+  .drop small { font: 600 12px/1.4 var(--ko); color: var(--sub); white-space: nowrap; }
+  .drop.has { border-style: solid; border-color: var(--ink); }
+
+  /* 입력 */
+  label.t { display: block; font: 700 11.5px/1 var(--ko); color: var(--sub); margin-bottom: 7px; }
+  input[type=text], input[type=password], textarea { width: 100%; font: 700 16px/1.4 var(--ko); color: var(--ink); background: none; border: 0; border-bottom: 2px solid var(--line); border-radius: 0; padding: 7px 0 9px; outline: none; }
+  input:focus, textarea:focus { border-color: var(--ink); }
+  input::placeholder, textarea::placeholder { color: rgba(20,20,15,.32); font-weight: 500; }
+  textarea { resize: none; height: 62px; font: 500 13px/1.5 var(--ko); border: 2px solid var(--line); border-radius: 12px; padding: 9px 12px; }
+  #pair { font: 900 34px/1.2 var(--ko); letter-spacing: -.03em; text-align: center; padding: 4px 0 10px; }
+  #pair::placeholder { font-weight: 800; }
+
+  /* 두 사람 */
+  .pairrow { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0; align-items: stretch; margin-top: 22px; }
+  .x { align-self: center; font: 400 30px/1 var(--en); padding: 0 16px; color: var(--sub); }
+  .who { border: 2px solid var(--ink); border-radius: 15px; padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 14px; }
+  .who .top { display: flex; justify-content: space-between; align-items: center; }
+  .who .top span { font: 800 11px/1 var(--en); letter-spacing: .14em; }
+  .who input.name { font: 900 26px/1.2 var(--ko); letter-spacing: -.03em; }
+  /* NPC / PC 선택: 칩 두 개 */
+  .seg { display: inline-flex; gap: 6px; }
+  .seg label { cursor: pointer; } .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg i { display: block; font: 800 11px/1 var(--en); font-style: normal; letter-spacing: .1em; padding: 7px 12px; border-radius: 99px; border: 2px solid var(--line); color: var(--sub); }
+  .seg input:checked + i { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .seg input:focus-visible + i { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  /* 실행 */
+  .go { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: end; }
+  .go .pw { max-width: 260px; }
+  .btn { font: 800 16px/1 var(--ko); padding: 19px 34px; border-radius: 15px; border: 2px solid var(--ink); background: var(--ink); color: var(--paper); cursor: pointer; white-space: nowrap; }
+  .btn:disabled { opacity: .28; cursor: default; }
+
+  /* 기다리는 화면 */
+  .wait { padding: 34px 28px 30px; display: flex; flex-direction: column; gap: 22px; }
+  .pct { font: 900 clamp(110px, 30vw, 220px)/.82 var(--en); letter-spacing: -.03em; }
+  .pct small { font: 800 .22em/1 var(--en); margin-left: 6px; }
+  .gauge { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+  .gauge i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 0 5px 5px 0; transition: width .6s; }
+  .stage { font: 800 22px/1.3 var(--ko); letter-spacing: -.02em; }
+  .resume { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; border-top: 2px solid var(--ink); padding-top: 16px; }
+  .resume a { font: 600 13px/1.4 var(--en); color: var(--ink); word-break: break-all; }
+  .btn.sm { font-size: 13px; padding: 12px 16px; background: none; color: var(--ink); }
+
+  @media (max-width: 640px) {
+    body { padding: 12px 12px 40px; }
+    .panel { padding: 22px 20px; } .hero { grid-template-columns: 1fr; gap: 14px; padding: 26px 20px 22px; }
+    .pairrow { grid-template-columns: 1fr; } .x { justify-self: center; padding: 10px 0; }
+    .go { grid-template-columns: 1fr; } .go .pw { max-width: none; } .btn { width: 100%; }
+    #pair { font-size: 28px; }
+  }
+</style>
+</head>
+<body>
+
+<main class="wrap on" id="s-form">
+  <header class="panel hero">
+    <div><div class="k">2026 Pair Recap</div><h1>Pair<br>Recap</h1></div>
+    <p>Dr. 밴스 출시 1주년을 기념하며, 페어 대화 로그를 분석해드립니다.<br>다인 채팅보다 개인 채팅에 더 적합합니다.</p>
+  </header>
+
+  <section class="panel">
+    <div class="step"><h2>대화 로그</h2><span class="k">01 · Log</span></div>
+    <label class="drop" id="drop">
+      <input id="file" type="file" accept=".jsonl,.json,.txt,application/json,text/plain" hidden>
+      <b id="file-label">파일을 끌어다 놓거나 눌러서 선택</b><small id="file-meta">jsonl · txt</small>
+    </label>
+    <p class="err" id="file-err" style="margin-top:10px"></p>
+  </section>
+
+  <section class="panel">
+    <div class="step"><h2>두 사람</h2><span class="k">02 · Pair</span></div>
+    <input type="text" id="pair" maxlength="30" placeholder="페어명 (선택)" aria-label="페어명">
+    <div class="pairrow">
+      <div class="who">
+        <div class="top"><span>A</span><div class="seg" role="radiogroup" aria-label="NPC 또는 PC"><label><input type="radio" name="r0" value="npc" checked><i>NPC</i></label><label><input type="radio" name="r0" value="pc"><i>PC</i></label></div></div>
+        <input class="name" type="text" id="n0" maxlength="40" placeholder="이름" aria-label="첫 번째 인물 이름">
+        <div><label class="t" for="a0">다른 호칭 (쉼표로 구분)</label><input type="text" id="a0" maxlength="80" placeholder="본명, 직함, 별명"></div>
+        <div><label class="t" for="l0">외모 (삽화용, 선택)</label><textarea id="l0" maxlength="800" placeholder="머리색, 눈색, 옷차림. NovelAI 태그도 됩니다"></textarea></div>
+      </div>
+      <div class="x">×</div>
+      <div class="who">
+        <div class="top"><span>B</span><div class="seg" role="radiogroup" aria-label="NPC 또는 PC"><label><input type="radio" name="r1" value="npc" checked><i>NPC</i></label><label><input type="radio" name="r1" value="pc"><i>PC</i></label></div></div>
+        <input class="name" type="text" id="n1" maxlength="40" placeholder="이름" aria-label="두 번째 인물 이름">
+        <div><label class="t" for="a1">다른 호칭 (쉼표로 구분)</label><input type="text" id="a1" maxlength="80" placeholder="본명, 직함, 별명"></div>
+        <div><label class="t" for="l1">외모 (삽화용, 선택)</label><textarea id="l1" maxlength="800" placeholder="머리색, 눈색, 옷차림. NovelAI 태그도 됩니다"></textarea></div>
+      </div>
+    </div>
+    <p class="hint" style="margin-top:14px">PC는 내가 직접 쓴 인물, NPC는 상대가 쓴 인물입니다. 인물이 여럿 나오는 이야기라면 결산에 담을 두 사람을 적어 주세요. 다른 호칭을 적어 두면 누가 한 말인지 더 정확하게 가려냅니다.</p>
+  </section>
+
+  <section class="panel">
+    <div class="go">
+      <div>
+        <div class="pw" id="pw-wrap" hidden><label class="t" for="code">비밀번호</label><input type="password" id="code" autocomplete="off"></div>
+        <p class="err" id="form-err" style="margin-top:10px"></p>
+        <p class="hint" style="margin-top:8px">로그가 길면 수십 분이 걸릴 수 있습니다.</p>
+      </div>
+      <button class="btn" id="go" disabled>Recap 만들기</button>
+    </div>
+  </section>
+</main>
+
+<main class="wrap" id="s-wait">
+  <section class="panel wait">
+    <div class="k">2026 Pair Recap · <span id="w-pair"></span></div>
+    <div class="pct"><span id="pct">0</span><small>%</small></div>
+    <div class="gauge"><i id="bar"></i></div>
+    <p class="stage" id="stage">순서를 기다리는 중</p>
+    <p class="hint">창을 닫아도 계속 만들어집니다. 아래 주소로 다시 들어오면 이어서 볼 수 있습니다.</p>
+    <div class="resume"><a id="resume" href="#"></a><button class="btn sm" id="copy">주소 복사</button></div>
+    <p class="err" id="wait-err"></p>
+  </section>
+</main>
+
+<script>window.PR_API = "https://marinara.vance.zip/recap1st";</script>
+<script>
+// 작업기 주소. 배포할 때 페이지에서 window.PR_API 를 지정한다. 지정하지 않으면 이 페이지를 준 서버.
+const API = (window.PR_API || '').replace(/\/$/, '');
+const $ = (id) => document.getElementById(id);
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+let parsed = null;
+
+// ── 로그 읽기 (스와이프 사본은 버리고 본문·시각만 남긴다)
+function parseLog(text) {
+  const out = { user_name: '', character_name: '', messages: [] };
+  for (const line of text.split(/\r?\n/)) {
+    const s = line.trim();
+    if (!s || s[0] !== '{') continue;
+    let o; try { o = JSON.parse(s); } catch (e) { continue; }
+    if (!o || typeof o !== 'object') continue;
+    if (typeof o.mes !== 'string') {
+      if (o.user_name) out.user_name = String(o.user_name);
+      if (o.character_name) out.character_name = String(o.character_name);
+      continue;
+    }
+    if (o.is_system === true || o.is_system === 'True') continue;
+    const u = (o.is_user === true || o.is_user === 'True') ? 1 : 0;
+    if (u && !out.user_name && o.name) out.user_name = String(o.name);
+    if (!u && !out.character_name && o.name) out.character_name = String(o.name);
+    if (o.mes.trim()) {
+      const m = { u, t: o.mes };
+      if (typeof o.send_date === 'string' && /^\d{4}-\d\d-\d\dT/.test(o.send_date)) m.d = o.send_date;
+      out.messages.push(m);
+    }
+  }
+  return out;
+}
+// 엘린 내보내기 txt: 머리말 → 첫 응답 → "[턴 n]" 유저 발화 "---" 응답
+function parseTxt(text) {
+  const out = { user_name: '', character_name: '', messages: [] };
+  const parts = text.replace(/\r\n?/g, '\n').split(/^\[턴 \d+\][ \t]*$/m);
+  if (parts.length < 2) return out;
+  let head = parts[0];
+  const grab = (key) => { const m = head.match(new RegExp('^' + key + '[ \\t]*:[ \\t]*(.*)$', 'm')); if (m) head = head.replace(m[0], ''); return m ? m[1].trim() : ''; };
+  out.character_name = grab('캐릭터'); grab('채팅방 이름'); out.user_name = grab('페르소나 이름');
+  if (head.trim()) out.messages.push({ u: 0, t: head.trim() });
+  for (const turn of parts.slice(1)) {
+    const m = turn.match(/^---[ \t]*$/m);
+    const user = (m ? turn.slice(0, m.index) : turn).replace(/^[ \t]*Continue the conversation naturally\b.*$/gim, '').replace(/^[ \t]*\/\S+[ \t]*/gm, '').trim();
+    const char = m ? turn.slice(m.index + m[0].length).trim() : '';
+    if (user) out.messages.push({ u: 1, t: user });
+    if (char) out.messages.push({ u: 0, t: char });
+  }
+  return out;
+}
+
+const generic = (n) => !n || /^(user|character|char|assistant)$/i.test(n);
+async function pick(f) {
+  parsed = null; $('file-err').textContent = ''; check();
+  const text = await f.text();
+  let p = parseLog(text);
+  if (p.messages.length < 6) p = parseTxt(text);
+  if (p.messages.length < 6) { $('drop').classList.remove('has'); $('file-label').textContent = '파일을 끌어다 놓거나 눌러서 선택'; $('file-err').textContent = '대화 내역을 읽지 못했습니다. 지원하는 형식(jsonl · txt)인지 확인해 주세요.'; return; }
+  parsed = p;
+  $('drop').classList.add('has');
+  $('file-label').textContent = f.name;
+  $('file-meta').textContent = p.messages.length.toLocaleString('ko-KR') + '개 메시지';
+  // 이름 칸을 파일에 적힌 이름으로 미리 채운다. 첫 번째 = 상대 인물, 두 번째 = 유저.
+  if (!$('n0').value && !generic(p.character_name)) $('n0').value = p.character_name;
+  if (!$('n1').value && !generic(p.user_name)) $('n1').value = p.user_name;
+  if (!touched) setPC(1);   // 파일의 유저 이름을 두 번째 칸에 넣었으므로 그쪽이 PC
+  check();
+}
+$('file').onchange = (e) => { const f = e.target.files[0]; if (f) pick(f); };
+const drop = $('drop');
+['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) pick(f); });
+
+function check() { $('go').disabled = !(parsed && $('n0').value.trim() && $('n1').value.trim()); }
+// PC(유저가 직접 쓴 인물)는 한 명까지. 한쪽을 PC 로 하면 다른 쪽은 NPC 가 된다. 둘 다 NPC 여도 된다.
+let touched = false;
+const isPC = (i) => document.querySelector(`input[name=r${i}][value=pc]`).checked;
+function setPC(i) { [0, 1].forEach((k) => { document.querySelector(`input[name=r${k}][value=${k === i ? 'pc' : 'npc'}]`).checked = true; }); }
+[0, 1].forEach((i) => document.querySelectorAll(`input[name=r${i}]`).forEach((r) => r.addEventListener('change', () => { touched = true; if (isPC(i)) setPC(i); })));
+['n0', 'n1'].forEach((id) => $(id).addEventListener('input', check));
+
+async function gz(str) {
+  if (!('CompressionStream' in window)) return { body: str, headers: { 'Content-Type': 'application/json' } };
+  const buf = await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  return { body: buf, headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' } };
+}
+
+$('go').onclick = async () => {
+  const userIdx = isPC(0) ? 0 : isPC(1) ? 1 : -1;
+  const person = (i) => ({ name: $('n' + i).value.trim(), aliases: $('a' + i).value.split(/[,，、]/).map((x) => x.trim()).filter(Boolean), user: userIdx === i });
+  const payload = Object.assign({}, parsed, {
+    code: $('code').value.trim(), pair: $('pair').value.trim(), mains: [person(0), person(1)],
+    characters: [0, 1].map((i) => ({ name: $('n' + i).value.trim(), appearance: $('l' + i).value.trim() })),
+  });
+  $('go').disabled = true; $('form-err').textContent = '';
+  try {
+    const { body, headers } = await gz(JSON.stringify(payload));
+    const r = await fetch(API + '/api/jobs', { method: 'POST', body, headers });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || '요청에 실패했습니다.');
+    store.set('pr_job', d.id);
+    history.replaceState(null, '', '?job=' + d.id);
+    watch(d.id);
+  } catch (e) { $('form-err').textContent = e.message || '요청에 실패했습니다.'; $('go').disabled = false; }
+};
+
+function show(id) { document.querySelectorAll('.wrap').forEach((c) => c.classList.toggle('on', c.id === id)); }
+function watch(id) {
+  show('s-wait');
+  const link = location.origin + location.pathname + '?job=' + id;
+  $('resume').textContent = link; $('resume').href = link;
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText(link); $('copy').textContent = '복사했습니다'; } catch (e) { prompt('아래 주소를 복사해 주세요', link); } setTimeout(() => { $('copy').textContent = '주소 복사'; }, 1600); };
+  const tick = async () => {
+    try {
+      const d = await (await fetch(API + '/api/jobs/' + id, { cache: 'no-store' })).json();
+      if (d.status === 'done') { location.replace('result.html?r=' + encodeURIComponent(API + '/api/jobs/' + id + '/result.json')); return; }
+      if (d.status === 'error' || d.error && !d.status) { $('wait-err').textContent = d.error || '만드는 중 문제가 생겼습니다.'; return; }
+      $('pct').textContent = Math.floor(d.progress || 0); $('bar').style.width = (d.progress || 0) + '%';
+      if (d.pair) $('w-pair').textContent = d.pair;
+      $('stage').textContent = d.status === 'queued' && d.ahead ? `순서를 기다리는 중 (앞에 ${d.ahead}건)` : (d.message || '');
+    } catch (e) { /* 일시적인 연결 오류는 다음 확인 때 다시 */ }
+    setTimeout(tick, 4000);
+  };
+  tick();
+}
+
+fetch(API + '/api/health').then((r) => r.json()).then((d) => { $('pw-wrap').hidden = !d.password; }).catch(() => {});
+const QS = new URLSearchParams(location.search), job = QS.get('job');
+if (job) watch(job);
+// 시안 확인용: ?demo=filled (채운 모습) · ?demo=wait (기다리는 화면)
+if (QS.get('demo') === 'filled') {
+  $('drop').classList.add('has'); $('file-label').textContent = 'Dr. 밴스.jsonl'; $('file-meta').textContent = '2,576개 메시지';
+  $('pair').value = '변연'; $('n0').value = 'Dr. 밴스'; $('a0').value = '밴스, 변정원'; $('n1').value = '블랑'; $('a1').value = '김연수';
+  $('l0').value = 'dark khaki hair, short hair, grey eyes, glasses'; $('l1').value = 'black hair, bob cut, navy blue eyes';
+  setPC(1); $('go').disabled = false; $('pw-wrap').hidden = false;
+}
+if (QS.get('demo') === 'wait') {
+  show('s-wait'); $('w-pair').textContent = '변연'; $('pct').textContent = '42'; $('bar').style.width = '42%'; $('stage').textContent = '이야기를 읽는 중';
+  $('resume').textContent = location.origin + location.pathname + '?job=Xk3f9a2LmQ8v'; $('resume').href = '#';
+}
+</script>
+</body>
+</html>

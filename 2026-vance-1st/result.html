@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pair Recap</title>
+<link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  :root {
+    --ink: #14140f; --paper: #f3efe2;
+    --t1: #23302a; --t2: #8a8442; --t3: #ece5c8; --t4: #a3322f;
+    --a: #1d7a4f; --b: #2f62b8;
+    --bg: var(--t1); --fg: #fff; --sub: rgba(255,255,255,.62); --line: rgba(255,255,255,.22);
+    --en: "Pretendard", system-ui, sans-serif; --ko: "Pretendard", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body { background: #0c0c0a; color: #fff; font-family: var(--ko); -webkit-font-smoothing: antialiased; overflow: hidden; }
+  .stage { height: 100dvh; display: grid; place-items: center; padding: 20px 72px; }
+  .frame { position: relative; height: min(100%, 820px); aspect-ratio: 9 / 16; max-width: 100%; }
+  .card { position: absolute; inset: 0; background: var(--bg); color: var(--fg); border-radius: 22px; overflow: hidden;
+          display: flex; flex-direction: column; padding: 46px 28px 30px; }
+  .card.in { animation: in .22s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateX(var(--dx, 14px)); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .card.in { animation: none; } }
+
+  /* 진행 표시 */
+  .prog { position: absolute; z-index: 5; top: 16px; left: 20px; right: 20px; display: flex; gap: 3px; }
+  .prog i { flex: 1; height: 3px; border-radius: 2px; background: var(--line); }
+  .prog i.on { background: var(--fg); }
+
+  /* 넘김 */
+  .zone { position: absolute; z-index: 4; top: 0; bottom: 0; width: 34%; background: none; border: 0; cursor: pointer; }
+  .zone { outline: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .zone.prev { left: 0; } .zone.next { right: 0; width: 66%; }
+  .arrow { position: absolute; top: 50%; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35);
+           background: none; color: #fff; font: 600 18px var(--en); cursor: pointer; }
+  .arrow:hover { border-color: #fff; } .arrow:disabled { opacity: .2; cursor: default; }
+  .arrow.prev { left: -62px; } .arrow.next { right: -62px; }
+  @media (max-width: 640px) {
+    .stage { padding: 0; } .frame { height: 100%; width: 100%; aspect-ratio: auto; } .card { border-radius: 0; } .arrow { display: none; }
+  }
+
+  /* 공통 글자 */
+  .no { font: 700 11px/1 var(--en); letter-spacing: .14em; text-transform: uppercase; color: var(--sub); display: flex; justify-content: space-between; }
+  h2 { font: 800 27px/1.28 var(--ko); letter-spacing: -.02em; margin-top: 14px; word-break: keep-all; }
+  h2 em { font-style: normal; box-shadow: inset 0 -.42em 0 var(--mark, rgba(255,255,255,.22)); }
+  .lead { font: 500 14px/1.6 var(--ko); color: var(--sub); margin-top: 10px; word-break: keep-all; }
+  .body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+  /* 넘치는 본문: 넘김 영역(.zone)보다 위에 두어 손가락으로 스크롤되게 한다. 눌렀을 때 넘김은 스크립트가 처리 */
+  .body.scroll { justify-content: flex-start; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; position: relative; z-index: 6; margin-top: 12px; padding-bottom: 8px; cursor: pointer; }
+  /* 아래로 더 있을 때만 끝을 흐리게. 끝까지 내리면(.end) 없앤다 */
+  .body.scroll:not(.end) { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); }
+  .foot { font: 500 11px/1.5 var(--ko); color: var(--sub); }
+  .num { font-family: var(--en); font-variant-numeric: tabular-nums; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font: 700 12px/1 var(--ko); padding: 7px 11px; border-radius: 99px; border: 2px solid currentColor; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+
+  /* 표지 */
+  .cover { padding: 0; }
+  .cover .art { flex: 1; min-height: 0; background: #000 center top / cover no-repeat; }
+  .cover .meta { padding: 22px 28px 30px; background: var(--bg); }
+  .cover .year { font: 900 13px/1 var(--en); letter-spacing: .16em; color: var(--sub); }
+  .cover h1 { font: 900 44px/1.02 var(--en); letter-spacing: -.01em; margin-top: 10px; text-transform: uppercase; }
+  .cover h1 span { display: block; }
+  .cover h1 .x { font-weight: 400; font-size: 26px; line-height: 1.3; }
+  .cover p { font: 600 15px/1.5 var(--ko); margin-top: 14px; }
+  .cover h1.pairname { font: 900 64px/1.08 var(--ko); letter-spacing: -.04em; text-transform: none; word-break: keep-all; }
+  .cover p.names { font: 800 15px/1.35 var(--en); word-break: keep-all; letter-spacing: .04em; text-transform: uppercase; margin-top: 12px; }
+
+  /* 큰 숫자 */
+  .hero { font: 900 96px/.9 var(--en); letter-spacing: -.02em; }
+  .hero small { font: 700 20px/1 var(--ko); letter-spacing: 0; margin-left: 6px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 2px solid var(--fg); }
+  .stats div { padding: 14px 0 0; } .stats div + div { padding-left: 14px; border-left: 1px solid var(--line); }
+  .stats b { display: block; font: 800 24px/1 var(--en); } .stats span { font: 500 12px/1.4 var(--ko); color: var(--sub); display: block; margin-top: 6px; }
+
+  /* 비교 막대 */
+  .cmp { display: flex; flex-direction: column; gap: 15px; }
+  .cmp h3 { font: 700 12px/1 var(--ko); color: var(--sub); margin-bottom: 8px; }
+  .row { display: grid; grid-template-columns: 62px 1fr auto; align-items: center; gap: 10px; font: 600 13px/1 var(--ko); }
+  .row + .row { margin-top: 6px; }
+  .bar { height: 11px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+  .row .v { font: 700 14px/1 var(--en); min-width: 54px; text-align: right; }
+
+  /* 순위 목록 */
+  .rank { list-style: none; display: flex; flex-direction: column; }
+  .rank li { display: grid; grid-template-columns: 26px 1fr auto; align-items: baseline; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .rank li:first-child { border-top: 2px solid var(--fg); }
+  .rank .i { font: 700 12px/1 var(--en); color: var(--sub); }
+  .rank .w { font: 700 17px/1.2 var(--ko); } .rank li:first-child .w { font-size: 30px; font-weight: 900; letter-spacing: -.02em; }
+  .rank .n { font: 600 13px/1 var(--en); color: var(--sub); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .two h3 { font: 800 14px/1 var(--ko); display: flex; align-items: center; gap: 7px; margin-bottom: 10px; }
+  .two .rank .w { font-size: 15px; } .two .rank li:first-child .w { font-size: 20px; }
+  .two .rank li { grid-template-columns: 1fr auto; padding: 8px 0; }
+
+  /* 명대사 */
+  .quote { display: flex; flex-direction: column; gap: 20px; }
+  .q1 { font: 800 25px/1.42 var(--ko); letter-spacing: -.02em; word-break: keep-all; }
+  .q1::before { content: "“"; display: block; font: 900 64px/.7 Georgia, serif; margin-bottom: 4px; }
+  .qwhy { font: 500 12px/1.5 var(--ko); color: var(--sub); margin-top: 8px; }
+  .qs { border-top: 1px solid var(--line); padding-top: 14px; font: 600 14px/1.55 var(--ko); word-break: keep-all; }
+  .qs span { display: block; font: 500 11px/1.4 var(--ko); color: var(--sub); margin-top: 4px; }
+
+  /* 분위기 */
+  .moods { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+  .moods span { font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+  .chart { width: 100%; height: auto; display: block; overflow: visible; position: relative; z-index: 6; }
+  .chart text { font: 600 10px var(--ko); fill: var(--sub); }
+  .chart .lab { font: 700 11px var(--ko); fill: var(--fg); }
+  .tip { position: absolute; z-index: 9; pointer-events: none; background: var(--fg); color: var(--bg); font: 600 12px/1.4 var(--ko); padding: 7px 10px; border-radius: 8px; max-width: 200px; display: none; }
+
+  /* 타임라인 */
+  .tl { list-style: none; border-left: 2px solid var(--fg); margin-left: 5px; display: flex; flex-direction: column; gap: 16px; }
+  .tl li { padding-left: 18px; position: relative; }
+  .tl li::before { content: ""; position: absolute; left: -7px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); border: 2px solid var(--fg); }
+  .tl li.key::before { background: var(--fg); }
+  .tl small { font: 700 11px/1 var(--en); color: var(--sub); letter-spacing: .06em; }
+  .tl b { display: block; font: 800 16px/1.35 var(--ko); margin-top: 5px; } .tl p { font: 500 12.5px/1.5 var(--ko); color: var(--sub); margin-top: 3px; word-break: keep-all; }
+
+  /* 시간 */
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; align-items: end; height: 110px; }
+  .week div { background: var(--fg); border-radius: 4px 4px 0 0; position: relative; opacity: .35; } .week div.top { opacity: 1; }
+  .wl { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font: 600 11px/1 var(--ko); color: var(--sub); margin-top: 6px; }
+
+  /* 팔레트 */
+  .pal { display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; flex: 1; min-height: 0; }
+  .pal div { flex: 1; padding: 12px 16px; display: flex; flex-direction: column; justify-content: center; }
+  .pal div:first-child { flex: 1.7; }
+  .pal b { font: 800 16px/1.2 var(--ko); } .pal code { font: 600 11px/1 var(--en); opacity: .7; margin-left: 6px; letter-spacing: .04em; }
+  .pal p { font: 500 11.5px/1.45 var(--ko); opacity: .8; margin-top: 4px; word-break: keep-all; }
+  .who { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .who div { border-radius: 12px; padding: 12px 14px; } .who small { font: 700 11px/1 var(--ko); opacity: .8; } .who b { display: block; font: 800 15px/1.2 var(--ko); margin-top: 5px; }
+
+  /* 향 */
+  .scent-name { font: 900 34px/1.15 var(--ko); letter-spacing: -.03em; word-break: keep-all; }
+  .notes { display: flex; flex-direction: column; }
+  .notes div { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+  .notes div:first-child { border-top: 2px solid var(--fg); }
+  .notes small { font: 700 11px/1 var(--en); letter-spacing: .1em; color: var(--sub); } .notes b { font: 700 15px/1.4 var(--ko); }
+  .para { font: 500 13px/1.65 var(--ko); color: var(--sub); word-break: keep-all; }
+
+  /* 노래 */
+  .songs { list-style: none; } .songs li { display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+  .songs li:first-child { border-top: 2px solid var(--fg); } .songs .i { font: 800 18px/1.1 var(--en); }
+  .songs b { font: 800 15px/1.3 var(--ko); } .songs span { display: block; font: 500 12px/1.4 var(--ko); color: var(--sub); } .songs p { font: 500 11.5px/1.45 var(--ko); color: var(--sub); margin-top: 3px; }
+
+  .songs .ly { font: 600 13px/1.5 var(--ko); color: var(--fg); margin-top: 7px; word-break: keep-all; }
+  .songs .why { display: flex; gap: 8px; align-items: baseline; margin-top: 8px; }
+  .songs .why i { flex: none; font: 800 9.5px/1 var(--en); font-style: normal; letter-spacing: .08em; padding: 4px 7px; border-radius: 99px; background: var(--fg); color: var(--bg); }
+  .songs .why span { font: 500 12px/1.5 var(--ko); color: var(--sub); word-break: keep-all; }
+
+  .wnote { display: flex; gap: 8px; align-items: baseline; font: 600 13px/1.45 var(--ko); word-break: keep-all; }
+  .wnote i { font: 400 15px/1 var(--en); font-style: normal; } .wnote b { font-weight: 900; } .wnote u { text-decoration: none; font: 600 12px var(--en); color: var(--sub); margin-left: 3px; }
+
+  /* 두 사람의 한마디: 말풍선 */
+  .talk { display: flex; flex-direction: column; gap: 14px; }
+  .talk > div { display: flex; flex-direction: column; gap: 6px; max-width: 86%; }
+  .talk > div.r { align-self: flex-end; align-items: flex-end; }
+  .talk small { font: 700 11px/1 var(--ko); color: var(--sub); padding: 0 4px; }
+  .talk p { font: 800 var(--ts, 18px)/1.5 var(--ko); letter-spacing: -.02em; word-break: keep-all; padding: 14px 18px; border-radius: 20px 20px 20px 5px; }
+  .talk .r p { border-radius: 20px 20px 5px 20px; }
+  .talk > div.same { margin-top: -9px; } .pg1 .talk > div.same { margin-top: -6px; }
+
+  /* Dr. Vance 의 감상평 */
+  .stars { font: 400 30px/1 var(--en); letter-spacing: .06em; position: relative; display: inline-block; }
+  .stars span { position: absolute; left: 0; top: 0; overflow: hidden; white-space: nowrap; }
+  .stars .off { opacity: .25; }
+  .rv-top { display: flex; align-items: center; gap: 12px; }
+  .rv-top b { font: 800 20px/1 var(--en); }
+  .rv-scene { font: 600 12px/1.4 var(--ko); color: var(--sub); } .rv-scene b { color: var(--fg); font-weight: 800; }
+  .rv-text { font: 500 13.5px/1.72 var(--ko); word-break: keep-all; }
+  .rv-by { font: 800 11px/1 var(--en); letter-spacing: .14em; color: var(--sub); text-align: right; }
+
+  /* 유형: 갈래별 낱말, 대표 낱말은 크게 채워서 */
+  .tg { display: flex; flex-direction: column; gap: 15px; }
+  .tg h3 { font: 700 11px/1 var(--ko); color: var(--sub); margin-bottom: 9px; }
+  .tg div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .tg span { font: 700 12.5px/1 var(--ko); padding: 7px 11px; border-radius: 99px; border: 2px solid var(--line); white-space: nowrap; }
+  .tg span.main { font: 900 15px/1 var(--ko); letter-spacing: -.02em; padding: 8px 13px; border-color: var(--fg); background: var(--fg); color: var(--bg); }
+
+  /* 마지막 */
+  .type { font: 900 40px/1.12 var(--ko); letter-spacing: -.035em; word-break: keep-all; }
+  .keys { display: flex; flex-wrap: wrap; gap: 6px; }
+  .btns { display: flex; flex-direction: column; gap: 8px; }
+  .btn { font: 800 14px/1 var(--ko); padding: 15px; border-radius: 15px; border: 2px solid var(--fg); background: var(--fg); color: var(--bg); cursor: pointer; }
+  .btn.ghost { background: none; color: var(--fg); }
+  .btns .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  /* ── 저장 예시: 2장 (?view=save, &p=1|2 로 한 장만). 장마다 540×960 → 2배로 저장하면 1080×1920 ── */
+  body.flat { overflow: auto; background: #0c0c0a; }
+  .pages { display: flex; gap: 28px; justify-content: center; align-items: flex-start; padding: 28px; }
+  .pages.one { padding: 0; justify-content: flex-start; }
+  .pg { width: 540px; height: 960px; flex: none; background: var(--bg); color: var(--fg); display: flex; flex-direction: column; overflow: hidden; }
+  .pg .k { font: 800 10px/1 var(--en); letter-spacing: .16em; color: var(--sub); text-transform: uppercase; }
+  .pg h1 { font: 900 38px/1 var(--en); text-transform: uppercase; }
+  .pg h1 i { font-style: normal; font-weight: 400; font-size: 22px; margin: 0 9px; }
+
+  /* 1장: 343×1200 (좁고 긴 띠). 삽화(832×1216 비율 그대로) + 페어명 + 주요 수치. 3배 저장 → 1029×3600 */
+  .pg1 { width: 343px; height: 1200px; }
+  .pg1 .art { height: 501px; flex: none; background: #000 center / cover no-repeat; }
+  .pg1 .meta { flex: 1; padding: 34px 28px 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 22px; }
+  .pg1 h1.pairname { font: 900 68px/1.08 var(--ko); letter-spacing: -.04em; text-transform: none; word-break: keep-all; }
+  .pg1 .names { font: 800 14px/1.35 var(--en); word-break: keep-all; letter-spacing: .05em; text-transform: uppercase; margin-top: 14px; }
+  .pg1 .pq p { font: 800 19px/1.5 var(--ko); letter-spacing: -.02em; word-break: keep-all; } .pg1 .pq p::before { content: "“"; display: block; font: 900 52px/.7 Georgia, serif; margin-bottom: 2px; }
+  .pg1 .pq span { display: block; font: 600 12px/1 var(--ko); color: var(--sub); margin-top: 12px; }
+  .pg1 .nums div { display: flex; justify-content: space-between; align-items: baseline; padding: 13px 0; border-top: 1px solid var(--line); }
+  .pg1 .nums div:first-child { border-top: 2px solid var(--fg); }
+  .pg1 .nums b { font: 800 30px/1 var(--en); } .pg1 .nums span { font: 600 13px/1 var(--ko); color: var(--sub); }
+  .pg1 .k { font-size: 11px; }
+  .pg1 .talk { gap: 10px; } .pg1 .talk > div { max-width: 94%; } .pg1 .talk p { font-size: 13.5px; padding: 9px 13px; } .pg1 .talk small { font-size: 10px; }
+
+  /* 2장: 분석 결과 전부 */
+  .pg2 .hd { padding: 18px 26px 14px; display: flex; justify-content: space-between; align-items: baseline; flex: none; }
+  .pg2 .hd h1 { font-size: 24px; } .pg2 .hd h1 i { font-size: 15px; margin: 0 6px; }
+  .pg2 .cols { display: grid; grid-template-columns: 1fr 1fr; flex: 1; min-height: 0; }
+  .pg2 .col { padding: 13px 16px 13px 26px; display: flex; flex-direction: column; gap: 9px; }
+  .pg2 .col + .col { padding: 13px 26px 13px 16px; }
+  .pg2 .col h3 { font: 900 16px/1 var(--ko); letter-spacing: -.02em; padding-bottom: 8px; border-bottom: 2px solid currentColor; }
+  .pg2 dl { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+  .pg2 dt, .pg2 h4 { font: 700 9.5px/1 var(--ko); opacity: .68; margin-bottom: 4px; }
+  .pg2 dd { font: 800 13px/1.35 var(--ko); letter-spacing: -.02em; word-break: keep-all; } .pg2 dd u { text-decoration: none; font: 600 11px var(--en); opacity: .7; margin-left: 2px; }
+  .pg2 dd.q { font: 700 11.5px/1.5 var(--ko); }
+  .pg2 .sec2 { padding: 11px 26px; border-top: 1px solid var(--line); flex: none; }
+  .pg2 .mood { display: grid; grid-template-columns: 1fr 236px; gap: 16px; align-items: center; }
+  .pg2 .moods { gap: 2px 8px; } .pg2 .chart .lab { font-size: 12px; } .pg2 .chart text { font-size: 11px; }
+  .pg2 .mom { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); border-top: 2px solid var(--fg); margin-top: 2px; }
+  .pg2 .mom div { padding: 7px 6px 0 0; position: relative; } .pg2 .mom div::before { content: ""; position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--fg); }
+  .pg2 .mom small { font: 700 9.5px/1 var(--en); color: var(--sub); } .pg2 .mom b { display: block; font: 800 11.5px/1.3 var(--ko); margin-top: 3px; word-break: keep-all; }
+  .pg2 .four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .pg2 .four ol { list-style: none; } .pg2 .four li { font: 700 11.5px/1.55 var(--ko); display: flex; justify-content: space-between; } .pg2 .four li u { text-decoration: none; font: 600 10px var(--en); color: var(--sub); }
+  .pg2 .four li:first-child { font-weight: 900; font-size: 13px; }
+  .pg2 .ps { display: grid; grid-template-columns: 250px 1fr; gap: 18px; }
+  .pg2 .sw { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+  .pg2 .sw i { display: block; height: 34px; } .pg2 .sw i:first-child { border-radius: 6px 0 0 6px; box-shadow: inset 0 0 0 1px var(--line); } .pg2 .sw i:last-of-type { border-radius: 0 6px 6px 0; }
+  .pg2 .sw span { font: 600 9.5px/1.3 var(--ko); color: var(--sub); padding: 5px 4px 0 0; word-break: keep-all; }
+  .pg2 .scent b { display: block; font: 900 15px/1.2 var(--ko); letter-spacing: -.02em; } .pg2 .scent p { font: 500 10.5px/1.5 var(--ko); color: var(--sub); margin-top: 4px; }
+  .pg2 .songs2 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .pg2 .songs2 div { display: grid; grid-template-columns: 16px 1fr; } .pg2 .songs2 i { font: 800 13px/1.2 var(--en); font-style: normal; }
+  .pg2 .songs2 b { font: 800 12px/1.3 var(--ko); } .pg2 .songs2 span { display: block; font: 500 10.5px/1.3 var(--ko); color: var(--sub); }
+  .pg2 .ft { padding: 10px 26px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex: none; }
+  .pg2 .ft b { font: 900 13px/1 var(--ko); letter-spacing: -.02em; white-space: nowrap; }
+  .pg2 .ft .keys { gap: 4px; flex-wrap: nowrap; } .pg2 .ft em { font: 700 10px/1 var(--ko); font-style: normal; padding: 4px 7px; border: 1.5px solid currentColor; border-radius: 99px; white-space: nowrap; }
+  .pg2 .ft .url { font: 700 9px/1 var(--en); letter-spacing: .08em; white-space: nowrap; }
+  /* 2장: 1448×2048 비율(A판형 세로). 724×1024 → 2배 저장 */
+  .pg2 { width: 724px; height: 1024px; }
+  .pg2 .cols { grid-template-columns: 1fr; flex: none; }
+  .pg2 .col, .pg2 .col + .col { padding: 16px 34px 15px; gap: 10px; }
+  .pg2 .col h3 { font-size: 22px; padding-bottom: 11px; }
+  .pg2 dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; }
+  .pg2 dl > div:last-child { grid-column: 1 / -1; }
+  .pg2 dt, .pg2 h4 { font-size: 11px; margin-bottom: 6px; } .pg2 dd { font-size: 17px; } .pg2 dd u { font-size: 13px; } .pg2 dd.q { font-size: 15px; }
+  .pg2 .sec2 { padding: 9px 34px; flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
+  .pg2 .sec2.mood, .pg2 .sec2.four, .pg2 .sec2.ps { display: grid; align-content: center; }
+  .pg2 .mood { grid-template-columns: 1fr 210px; gap: 28px; }
+  .pg2 .mom small { font-size: 11px; } .pg2 .mom b { font-size: 14px; } .pg2 .mom div { padding-top: 9px; }
+  .pg2 .four { gap: 22px; } .pg2 .four li { font-size: 13.5px; } .pg2 .four li:first-child { font-size: 16px; } .pg2 .four li u { font-size: 11.5px; }
+  .pg2 .ps { grid-template-columns: 330px 1fr; gap: 28px; } .pg2 .sw i { height: 44px; } .pg2 .sw span { font-size: 11px; }
+  .pg2 .scent b { font-size: 19px; } .pg2 .scent p { font-size: 12px; }
+  .pg2 .songs2 b { font-size: 14px; } .pg2 .songs2 span { font-size: 12px; } .pg2 .songs2 i { font-size: 15px; } .pg2 .songs2 div { grid-template-columns: 20px 1fr; }
+  .pg2 dl.nt { display: block; margin-top: 8px; } .pg2 dl.nt > div { display: grid; grid-template-columns: 38px 1fr; align-items: baseline; grid-column: auto; padding: 2px 0; }
+  .pg2 dl.nt dt { font: 700 10px/1 var(--en); letter-spacing: .1em; margin: 0; } .pg2 dl.nt dd { font: 600 12.5px/1.45 var(--ko); letter-spacing: 0; }
+  .pg2 .song1 { font: 500 14px/1.3 var(--ko); color: var(--sub); } .pg2 .song1 b { font: 800 17px/1.3 var(--ko); color: var(--fg); }
+  .pg2 .inner { display: flex; flex-direction: column; flex: none; min-height: 0; }
+  .pg2 .four > div { min-width: 0; } .pg2 .four li { gap: 8px; } .pg2 .four li u { flex: none; }
+  .pg2 .four li { white-space: nowrap; overflow: hidden; } .pg2 .four li > span { overflow: hidden; text-overflow: ellipsis; }
+  .pg2 .mom b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pg2 .song1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pg2 .ft b { overflow: hidden; text-overflow: ellipsis; min-width: 0; } .pg2 .ft .keys { flex: none; }
+  .pg2 .ft { padding: 12px 34px; } .pg2 .ft b { font-size: 16px; } .pg2 .ft em { font-size: 11.5px; padding: 5px 9px; } .pg2 .ft .url { font-size: 10px; }
+  /* 만들어진 그림으로 바꾼 뒤: 두 장을 같은 높이로 나란히, 좁은 화면에서는 위아래로 */
+  .pages.imgs { gap: 12px; padding: 20px 28px 86px; min-height: 100vh; align-items: center; justify-content: center; }
+  .pages.imgs img { display: block; height: min(calc(100vh - 106px), 1200px); width: auto; max-width: none; -webkit-touch-callout: default; user-select: auto; }
+  @media (max-width: 760px) { .pages.imgs { flex-direction: column; padding: 16px 16px 96px; } .pages.imgs img { height: auto; } .pages.imgs img.s1 { width: 62%; } .pages.imgs img.s2 { width: 100%; } }
+  .savebar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 14px; align-items: center; justify-content: center; padding: 12px; background: rgba(12,12,10,.86); z-index: 20; --fg: #fff; --bg: #0c0c0a; }
+  .savebar .btn { padding: 13px 22px; } .savebar .btn:disabled { opacity: .5; } .savebar span { font: 500 13px/1 var(--ko); color: rgba(255,255,255,.7); }
+  .mock { position: fixed; left: 12px; bottom: 10px; font: 500 11px/1.4 var(--ko); color: rgba(255,255,255,.45); }
+  @media (max-width: 640px) { .mock { display: none; } }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="frame" id="frame">
+    <div class="prog" id="prog"></div>
+    <div class="card" id="card"></div>
+    <button class="zone prev" id="zprev" aria-label="이전"></button>
+    <button class="zone next" id="znext" aria-label="다음"></button>
+    <button class="arrow prev" id="aprev" aria-label="이전">←</button>
+    <button class="arrow next" id="anext" aria-label="다음">→</button>
+    <div class="tip" id="tip"></div>
+  </div>
+</div>
+
+<script type="module">
+// ── 결과 데이터 (실제로는 작업기가 만들어 주는 JSON) ─────────────────
+const SAMPLE = {
+  year: 2026,
+  pair: '변연',   // 사용자가 입력하는 페어명 (없으면 'A × B')
+  a: { name: 'Dr. 밴스', short: '밴스' }, b: { name: '블랑', short: '블랑' },
+  // 두 사람의 한마디: 같은 장면에서 주고받은 말 (who 0 = a, 1 = b)
+  talk: { n: 209, why: '', moment: '첫 가이딩', lines: [
+    { who: 1, t: '좋아하는 티를 냈는데, 책임자님이 모르셨던 거 아니에요?' },
+    { who: 0, t: '그런 비과학적인 추론은 그만두시죠.' }] },
+  cover: 'cover.jpg',
+  // 유형: [낱말, 대표 여부]
+  tags: {
+    genre: [['SF 로맨스', 1], ['오피스물', 0], ['센티넬버스', 0], ['성장물', 0]],
+    dynamic: [['통제형 × 직진형', 1], ['회피형 × 안정형', 1], ['상사 × 부하', 0], ['연상 × 연하', 0], ['감독자 × 관찰 대상', 0]],
+    keys: [['관찰', 1], ['가이딩', 1], ['보고서', 0], ['규정', 0], ['수치', 0], ['초콜릿', 0], ['이름', 0], ['얼음', 0]],
+    chars: [['통제남', 1], ['직진녀', 1], ['계략남', 0], ['후회남', 0], ['능력녀', 0], ['햇살녀', 0], ['존댓말남', 0]],
+  },
+  // Dr. Vance 의 감상평 (별점 0.5 단위, 마음에 든 장면 = 메시지 번호)
+  review: { stars: 4.5, scene: { n: 972, t: '격리 조치' },
+    text: '기록 대상과 평가자가 겹친다는 점에서 객관성은 처음부터 포기한 문서다. 그 점을 감안하고 읽었다. 초반의 책임자는 수치로만 말한다. 문제는 그가 수치 뒤에 숨어 있다는 사실을 상대가 첫 주에 간파했다는 것이고, 이후의 전개는 사실상 그 간파에 대한 긴 항복 과정이다. 격리 조치 장면은 다시 봐도 불쾌하다. 규정은 옳았고 판단은 틀렸다. 사과가 늦었다는 지적에는 반박할 근거가 없다. 다만 예측하지 말고 관찰하라는 요구를 받아들인 뒤로 두 사람의 데이터는 눈에 띄게 안정된다. 감정을 변수로 인정한 쪽이 결국 더 정확했다는 결론이다. 재현 가능성은 낮다. 권하지는 않겠다.' },
+  volume: { messages: 2576, turns: 1251, chars: 2793908, dialogues: 5965,
+    per: [{ lines: 3210, avg: 61.4, q: 0.31, love: 41, swear: 33, inner: 1284 }, { lines: 2104, avg: 38.2, q: 0.22, love: 96, swear: 2, inner: 3 }] },
+  wordsNote: [{ rank: 3, w: '연수', n: 258 }, { rank: 1, w: '정원', n: 395 }],
+  words: [
+    [['보고', 412], ['수치', 366], ['요원', 341], ['안정', 298], ['파장', 262], ['규정', 240], ['상태', 221], ['휴식', 187], ['기록', 170], ['허가', 152]],
+    [['선생님', 688], ['괜찮', 301], ['초콜릿', 164], ['훈련', 151], ['약속', 139], ['진짜', 133], ['걱정', 120], ['얼음', 112], ['식사', 97], ['이름', 88]],
+  ],
+  distinct: [
+    [['보고하십시오', 96], ['비효율', 71], ['정확히', 66], ['허가', 58], ['데이터', 55], ['명심', 41]],
+    [['아하하', 84], ['헉', 62], ['그치만', 57], ['맛있', 49], ['신기', 44], ['죄송', 40]],
+  ],
+  callings: [
+    [['블랑 요원', 742], ['당신', 611], ['김연수', 58], ['연수', 21]],
+    [['선생님', 688], ['책임자님', 203], ['밴스', 47], ['루시안', 12]],
+  ],
+  habits: [
+    [['…하아. 정말이지', 64], ['제정신입니까', 38], ['명심하십시오', 31], ['좋습니다. 인정하죠', 17]],
+    [['아하하', 84], ['약속할게요', 46], ['그러니까……', 39], ['진짜 신기하네', 14]],
+  ],
+  quotes: [
+    [{ t: '……당신이 \'좋다\'고 하면 전부 다 좋게 변해버리니까요, 이쪽은.', why: '#1840 · 끝내 인정하던 밤' },
+     { t: '하지만 그건 당신을 벌하려는 게 아닙니다. 한 번도 그런 적 없어요.', why: '#972 · 격리 조치 뒤' },
+     { t: '선생님한테 이름 불러줄 거면. 끝까지 불러요.', why: '#2210 · 처음 이름을 불린 날' }],
+    [{ t: '...전 선생님 외의 다른 공식 파트너는 생각해본 적 없어요. 그러니까......', why: '#1322 · 파트너 재배정 통보 직후' },
+     { t: '약속할게요. ...애초에 도망치는 선택지는 어디에도 없단 말이에요.', why: '#1105 · 폭주 직전' },
+     { t: '하나도 재미 없지 않은데. 좋은 거 같아요, 선생님 이름.', why: '#2204 · 이름을 처음 들은 날' }],
+  ],
+  moods: [['긴장', 5], ['보호', 5], ['다정', 4], ['통제', 4], ['장난', 3], ['불안', 3], ['안도', 2], ['집착', 2]],
+  flow: [12, 18, 15, 30, 26, 41, 38, 22, 35, 52, 60, 48, 66, 74, 70, 82, 78, 88],
+  flowMarks: [{ i: 3, t: '첫 가이딩' }, { i: 7, t: '격리 조치' }, { i: 13, t: '이름' }],
+  moments: [
+    { n: 2, t: '훈련실을 얼린 날', p: '보고하러 온 요원과 표정 하나 바꾸지 않는 책임자. 첫 대면.', key: 0 },
+    { n: 640, t: '첫 가이딩', p: '수치로만 말하던 사람이 처음으로 손을 내밀었다.', key: 0 },
+    { n: 972, t: '격리 조치', p: '규정대로 한 일이 처음으로 사과가 되었다.', key: 1 },
+    { n: 1840, t: '인정', p: '"당신이 좋다고 하면" — 판단 기준이 넘어간 순간.', key: 0 },
+    { n: 2204, t: '이름', p: '직함 대신 이름을 부르기 시작했다.', key: 0 },
+  ],
+  places: [['교수 연구실', 214], ['훈련실', 131], ['의무실', 98], ['식당', 64], ['옥상', 22]],
+  objects: [['단말기', 187], ['초콜릿', 164], ['안경', 122], ['헤드셋', 61], ['찻잔', 40]],
+  cast: [['정원', 212], ['한 요원', 96], ['의무관', 58], ['국장', 33]],
+  time: { first: '2025.12.18', last: '2026.12.14', days: 362, week: [41, 38, 44, 52, 61, 88, 74], peak: '토요일 밤 11시' },
+  palette: {
+    theme: [
+      { hex: '#23302a', name: '연구실의 밤', why: '불 꺼진 연구실, 단말기 불빛만 남은 시간' },
+      { hex: '#8a8442', name: '오래된 서류', why: '두 사람 사이를 가장 많이 오간 것은 보고서였다' },
+      { hex: '#ece5c8', name: '촛불 아래 종이', why: '서명란을 비추던 따뜻한 빛' },
+      { hex: '#a3322f', name: '경고등', why: '수치가 임계를 넘을 때마다 켜지던 색' },
+    ],
+    a: { hex: '#1d7a4f', name: '온실의 초록', why: '차분하게 통제된 온도' },
+    b: { hex: '#2f62b8', name: '얼음 아래 물', why: '얼어 있지만 흐르는 것' },
+  },
+  scent: { name: '소독약과 다크 초콜릿',
+    top: ['소독용 알코올', '차가운 금속', '베르가못'], middle: ['블랙티', '다크 초콜릿', '종이'], base: ['삼나무', '화이트 머스크', '식은 재'],
+    note: '의무실 구역의 소독약 냄새로 시작해, 책상 서랍의 초콜릿과 식어 가는 홍차로 이어진다. 끝에 남는 것은 오래 머문 방의 나무와 체온에 가까운 머스크다.' },
+  songs: [
+    { t: '곡 제목 1', by: '가수', why: '말로 하지 못한 것을 수치로 대신하던 시기의 두 사람에게 어울린다' },
+    { t: '곡 제목 2', by: '가수', why: '격리 조치 뒤, 서로 말을 아끼던 며칠' },
+    { t: '곡 제목 3', by: '가수', why: '직함 대신 이름을 부르게 된 뒤의 온도' },
+  ],
+};
+
+const QS = new URLSearchParams(location.search);
+async function loadData() {
+  const src = QS.get('r');
+  if (!src) return SAMPLE;
+  const d = await (await fetch(src, { cache: 'no-store' })).json();
+  if (d.cover && !/^(https?:|data:|\/)/.test(d.cover)) d.cover = new URL(d.cover, new URL(src, location.href)).href;
+  return d;
+}
+const DATA = await loadData();
+if (!DATA.tags) DATA.tags = { genre: DATA.type ? [[DATA.type, 1]] : [], dynamic: [], keys: (DATA.keywords || []).map((k) => [k, 0]) };
+if (!DATA.talk && DATA.pairQuote) DATA.talk = { n: 0, why: DATA.pairQuote.why, lines: [{ who: DATA.pairQuote.by === DATA.b.name ? 1 : 0, t: DATA.pairQuote.t }] };
+// 긴 글자·밝은 팔레트 시험: ?t=long
+if (QS.get('t') === 'long' && !QS.get('r')) Object.assign(DATA, {
+  pair: '겨울 끝에서 기다리는 사람들',
+  a: { name: '알렉산드르 세르게예비치 볼콘스키', short: '알렉산드르' }, b: { name: '엘로이즈 드 발렌티에', short: '엘로이즈' },
+  pairQuote: { t: '당신이 어느 쪽을 고르든 나는 그 선택의 맨 끝자리에 서 있을 겁니다. 그러니 뒤돌아보지 말고, 가고 싶은 곳으로 가십시오. 내가 따라가겠습니다.', by: '알렉산드르 세르게예비치 볼콘스키', why: '#12,804 · 북부 원정 전야, 성벽 위에서' },
+  type: '서로의 가장 추운 계절을 끝까지 지켜본 두 사람의 느린 화해',
+  keywords: ['돌이킬 수 없는', '정략결혼', '북부대공령', '오래된 약속', '뒤늦은 고백'],
+  words: [
+    [['북부대공령기사단', 1412], ['발렌티에 공작가', 1366], ['황태자 전하', 941], ['원로원 회의', 898], ['마탑 회신', 762], ['국경 수비대', 640], ['겨울 사냥제', 521], ['약혼 서약서', 487]],
+    [['레이븐 아셀 부단장', 1688], ['세실리아 언니', 1301], ['황실 예법', 964], ['은방울꽃', 851], ['주목나무 단궁', 739], ['남색 사냥복', 633], ['발언권', 520], ['온실', 412]],
+  ],
+  distinct: [[['용납하지 않겠습니다', 196], ['비효율적이군요', 171], ['명심하십시오', 166], ['허가하지 않았습니다', 58]], [['그럴 리가 없잖아요', 184], ['말도 안 돼요', 162], ['죄송합니다만', 157], ['맛있어요', 49]]],
+  callings: [[['발렌티에 공작 영애', 1742], ['나의 약혼녀', 611], ['엘로이즈', 58]], [['북부대공 전하', 1688], ['알렉산드르 세르게예비치', 203], ['당신', 47]]],
+  habits: [[['…하아. 정말이지 당신이란 사람은', 164], ['두 번 말하게 하지 마십시오', 138], ['명심하십시오', 31]], [['아하하, 그게 무슨 소리예요', 184], ['약속할게요, 정말로요', 146], ['그러니까……', 39]]],
+  quotes: [
+    [{ t: '나는 당신의 안식처가 되어 줄 생각 따위 눈곱만큼도 없었습니다. 그런데 어째서 당신은 매번 여기로 돌아오는 겁니까. 그리고 어째서 나는 문을 잠그지 않는 겁니까.', why: '#8,840 · 끝내 인정하던 밤, 서재에서 촛불이 다 타들어 갈 때까지' },
+     { t: '하지만 그건 당신을 벌하려는 게 아닙니다. 한 번도 그런 적 없어요. 믿지 않아도 좋습니다.', why: '#4,972 · 격리 조치 뒤' },
+     { t: '이름을 불러 줄 거면 끝까지 부르십시오. 중간에 멈추는 건 허락하지 않겠습니다.', why: '#12,210 · 처음 이름을 불린 날' }],
+    [{ t: '전 당신 말고 다른 사람은 한 번도 생각해 본 적 없어요. 그러니까 제발, 저를 위해서라는 말로 저를 밀어내지 말아 주세요. 그건 저를 위한 게 아니에요.', why: '#9,322 · 파혼 통보 직후, 비 오는 회랑' },
+     { t: '약속할게요. 애초에 도망치는 선택지는 어디에도 없단 말이에요. 당신이 있는 곳이 제가 있을 곳이니까요.', why: '#7,105 · 폭주 직전' },
+     { t: '하나도 재미없지 않은데요. 좋은 것 같아요, 당신 이름. 자꾸 부르고 싶어지는 이름이에요.', why: '#12,204 · 이름을 처음 들은 날' }],
+  ],
+  volume: { messages: 30412, turns: 15100, chars: 33128400, dialogues: 71204, per: [{ lines: 38210, avg: 161.4, q: 0.31 }, { lines: 22104, avg: 138.2, q: 0.22 }] },
+  moods: [['숨 막히는 긴장', 5], ['일방적인 보호', 5], ['서툰 다정함', 4], ['통제와 반발', 4], ['아슬아슬한 장난', 3], ['말 못 할 불안', 3], ['뒤늦은 안도', 2], ['조용한 집착', 2]],
+  flowMarks: [{ i: 3, t: '첫 무도회의 춤' }, { i: 7, t: '북부 별관 격리 조치' }, { i: 13, t: '처음 이름을 부른 밤' }],
+  moments: [
+    { n: 2, t: '사냥제 평원에서 단궁을 돌려준 날', p: '막사 초대를 가문의 이름으로 거절했다. 대공은 웃었고, 황태자는 턱이 굳었다. 소문은 그날 밤 수도 전체로 번졌다.', key: 0 },
+    { n: 4640, t: '원로원 발언석에 선 영애', p: '처음으로 그가 그녀의 편에서 손을 들었다.', key: 0 },
+    { n: 9972, t: '북부 별관 격리 조치', p: '규정대로 한 일이 처음으로 사과가 되었다.', key: 1 },
+    { n: 18840, t: '서재에서 인정한 밤', p: '판단 기준이 넘어간 순간.', key: 0 },
+    { n: 29204, t: '처음 이름을 부른 날', p: '직함 대신 이름을 부르기 시작했다.', key: 0 },
+  ],
+  places: [['황궁 서쪽 별관 온실', 2214], ['북부대공령 성벽 위', 1131], ['원로원 중앙 발언석', 998], ['사냥제 평원', 64]],
+  objects: [['주목나무 단궁', 1187], ['약혼 서약서 사본', 1164], ['은방울꽃 손수건', 1122], ['철가면', 61]],
+  cast: [['황태자 엘리온 폰 아르젠트', 4212], ['부단장 레이븐 아셀', 2096], ['세실리아 드 발렌티에', 1058], ['원로원 의장', 933]],
+  time: { first: '2024.03.02', last: '2026.12.14', days: 1018, week: [41, 38, 44, 52, 61, 88, 74], peak: '토요일 밤 11시부터 새벽 2시' },
+  palette: {
+    theme: [
+      { hex: '#d9c7a3', name: '눈 녹은 평원의 마른 풀빛', why: '사냥제가 열리던 이른 봄 평원. 젖은 잔디와 마차 바퀴, 아직 녹지 않은 눈이 남아 있던 그 넓은 들판의 색' },
+      { hex: '#3b4a6b', name: '남색 사냥복 치맛자락', why: '그녀가 처음 그 앞에 섰을 때 입고 있던 옷' },
+      { hex: '#f4efe6', name: '아직 서명하지 않은 서약서', why: '끝내 서명란이 비어 있던 종이' },
+      { hex: '#b5533c', name: '부어오른 손가락 마디', why: '시위를 당기다 붉어진 손' },
+    ],
+    a: { hex: '#e2b84b', name: '철가면에 비친 촛불', why: '차갑게 보이지만 따뜻한 것' },
+    b: { hex: '#5b2a4a', name: '저물녘 포도주', why: '쉽게 드러내지 않는 깊이' },
+  },
+  scent: { name: '눈 녹은 평원과 오래된 서재의 양피지',
+    top: ['차갑게 젖은 이른 봄 잔디', '말안장 가죽', '쓴 오렌지 껍질'], middle: ['은방울꽃', '식어 가는 홍차와 꿀', '밀랍 촛불'], base: ['오래된 양피지', '북부산 전나무 수지', '따뜻한 머스크'],
+    note: '젖은 평원의 풀냄새와 가죽으로 시작해 온실의 은방울꽃과 식어 가는 홍차로 이어진다. 끝에 남는 것은 밤새 촛불이 타던 서재의 종이와 나무, 그리고 오래 곁에 있던 사람의 체온에 가까운 머스크다. 처음에는 차갑고 시간이 지날수록 따뜻해진다.' },
+  songs: [
+    { t: 'A Very Long Song Title That Goes On (feat. Someone Else) - 2011 Remastered Version', by: 'An Artist With A Long Name & The Orchestra', why: '말로 하지 못한 것을 예법으로 대신하던 시기의 두 사람에게' },
+    { t: '곡 제목 2', by: '가수', why: '격리 조치 뒤의 침묵' }, { t: '곡 제목 3', by: '가수', why: '이름을 부르게 된 뒤' },
+  ],
+});
+// ── 도우미 ──────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => n.toLocaleString('ko-KR');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function lum(hex) {
+  const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4));
+  return .2126 * v[0] + .7152 * v[1] + .0722 * v[2];
+}
+// 바탕 위에 올릴 글자색: 흰색과 먹색 중 명도 대비가 더 큰 쪽
+const onColor = (hex) => { const L = lum(hex); return (1.05 / (L + .05)) >= ((L + .05) / .057) ? '#ffffff' : '#14140f'; };
+const T = DATA.palette.theme, PA = DATA.palette.a.hex, PB = DATA.palette.b.hex, PAPER = '#f3efe2';
+const who = (i) => (i ? DATA.b : DATA.a), wc = (i) => (i ? PB : PA);
+// 페어명 글자 크기(px): 폭 w 안에서 가장 긴 낱말이 한 줄에 들어가고 전체가 두 줄 안에 들어가게 줄인다
+const pairSize = (w, max) => { const t = DATA.pair.trim(), longest = Math.max(...t.split(/\s+/).map((x) => x.length));
+  return Math.floor(Math.max(22, Math.min(max, w / longest, t.length > longest ? w / (Math.ceil(t.length / 2) + 1) : max))); };
+// 받침에 따라 조사 고르기: josa('밴스', '이/가') → '밴스가'
+const josa = (w, pair) => { const [x, y] = pair.split('/'), c = w.charCodeAt(w.length - 1);
+  const has = c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 > 0 : /[0-9lmnLMN]$/.test(w);
+  return w + (has ? x : y); };
+// 페어명을 따로 적지 않았으면 제목이 곧 두 사람 이름이므로, 이름 줄을 한 번 더 적지 않는다
+const NAMED = DATA.pair.replace(/\s/g, '') !== `${DATA.a.name}×${DATA.b.name}`.replace(/\s/g, '');
+const dot = (c) => `<i class="dot" style="background:${c}"></i>`;
+let NO = 0;
+const head = (label, title, lead) => `<div class="no"><span>${String(NO).padStart(2, '0')} · ${label}</span><span>${DATA.year} RECAP</span></div><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ''}`;
+const rank = (rows, unit, max = 10) => `<ol class="rank">${rows.slice(0, max).map((r, i) => `<li><span class="i num">${String(i + 1).padStart(2, '0')}</span><span class="w">${esc(r[0])}</span><span class="n num">${fmt(r[1])}${unit}</span></li>`).join('')}</ol>`;
+const rank2 = (rows, unit) => `<ol class="rank">${rows.map((r) => `<li><span class="w">${esc(r[0])}</span><span class="n num">${fmt(r[1])}${unit}</span></li>`).join('')}</ol>`;
+const pair = (key, unit, labels) => `<div class="two">${[0, 1].map((i) => `<div><h3>${dot(wc(i))}${labels ? labels[i] : esc(who(i).short)}</h3>${rank2(DATA[key][i], unit)}</div>`).join('')}</div>`;
+
+// ── 카드 ────────────────────────────────────────────────────
+// bg: 카드 바탕색. 글자색은 바탕 밝기에 따라 자동으로 정한다.
+const V = DATA.volume;
+const CARDS = [
+  { bg: T[0].hex, cls: 'cover', html: () => `
+      <div class="art" style="${DATA.cover ? `background-image:url(${DATA.cover})` : `background:${T[1].hex}`}"></div>
+      <div class="meta"><div class="year">${DATA.year} PAIR RECAP</div>
+        <h1 class="pairname" style="font-size:${pairSize(330, 64)}px">${esc(DATA.pair)}</h1>${NAMED ? `<p class="names">${esc(DATA.a.name)} × ${esc(DATA.b.name)}</p>` : ''}
+        <p>총 ${fmt(V.messages)}개의 메시지</p></div>` },
+
+  { bg: T[2].hex, html: () => `${head('Numbers', '올해 두 사람이 나눈 말')}
+      <div class="body"><div class="hero num">${fmt(V.dialogues)}<small>마디</small></div>
+        <div class="stats"><div><b class="num">${fmt(V.turns)}</b><span>번의 턴</span></div><div><b class="num">${fmt(V.messages)}</b><span>개의 메시지</span></div><div><b class="num">${fmt(Math.round(V.chars / 10000))}만</b><span>글자</span></div></div></div>
+      <p class="foot">단행본으로 치면 약 ${Math.round(V.chars / 150000)}권 분량</p>` },
+
+  { bg: PAPER, html: () => {
+      const rows = [['대사 수', (p) => p.lines, (v) => fmt(v) + '마디'], ['한 번에 말하는 길이', (p) => p.avg, (v) => v + '자'], ['질문으로 끝나는 말', (p) => p.q, (v) => Math.round(v * 100) + '%'],
+        ...(V.per[0].love === undefined ? [] : [['상대에게 건넨 애정 표현', (p) => p.love, (v) => fmt(v) + '번'], ['입 밖에 낸 욕', (p) => p.swear, (v) => fmt(v) + '번'], ['속으로 삼킨 욕', (p) => p.inner, (v) => fmt(v) + '번']])];
+      const L = V.per[0].avg >= V.per[1].avg ? 0 : 1, Q = V.per[0].q >= V.per[1].q ? 0 : 1;
+      return `${head('Voices', `말이 긴 쪽은 <em>${esc(who(L).short)}</em>, 묻는 쪽${L === Q ? '도' : '은'} <em>${esc(who(Q).short)}</em>`)}
+      <div class="body"><div class="cmp">${rows.map(([t, f, s]) => { const m = Math.max(f(V.per[0]), f(V.per[1])) || 1;
+        return `<div><h3>${t}</h3>${[0, 1].map((i) => `<div class="row"><span>${esc(who(i).short)}</span><span class="bar"><i style="width:${f(V.per[i]) / m * 100}%;background:${wc(i)}"></i></span><span class="v num">${s(f(V.per[i]))}</span></div>`).join('')}</div>`; }).join('')}</div></div>`; } },
+
+  { bg: PA, html: () => `${head('Words', `<em>${esc(DATA.a.short)}</em>${josa(DATA.a.short, '이/가').slice(DATA.a.short.length)} 가장 많이 한 말`)}<div class="body" style="gap:12px">${wordsNote(0)}${rank(DATA.words[0], '회', 8)}</div><p class="foot">이름과 호칭은 순위에서 뺐습니다.</p>` },
+  { bg: PB, html: () => `${head('Words', `<em>${esc(DATA.b.short)}</em>${josa(DATA.b.short, '이/가').slice(DATA.b.short.length)} 가장 많이 한 말`)}<div class="body" style="gap:12px">${wordsNote(1)}${rank(DATA.words[1], '회', 8)}</div><p class="foot">이름과 호칭은 순위에서 뺐습니다.</p>` },
+
+  { bg: T[0].hex, html: () => `${head('Only you', '상대는 잘 안 쓰는, 그 사람만의 말')}<div class="body">${pair('distinct', '')}</div><p class="foot">상대보다 유독 많이 쓴 순서</p>` },
+  { bg: T[1].hex, html: () => `${head('Names', '서로를 이렇게 불렀다')}<div class="body">${pair('callings', '', [`${esc(DATA.a.short)} → ${esc(DATA.b.short)}`, `${esc(DATA.b.short)} → ${esc(DATA.a.short)}`])}</div>` },
+  { when: () => DATA.habits[0].length || DATA.habits[1].length, bg: PAPER, html: () => `${head('Habits', '입버릇')}<div class="body">${pair('habits', '')}</div>` },
+
+  ...[0, 1].map((i) => ({ when: () => DATA.quotes[i].length, bg: i ? PB : PA, html: () => { const q = DATA.quotes[i];
+      return `${head('Lines', `${esc(who(i).name)}의 말`)}<div class="body"><div class="quote">
+        <div><p class="q1">${esc(q[0].t)}</p><p class="qwhy">${esc(q[0].why)}</p></div>
+        ${q.slice(1).map((x) => `<p class="qs">${esc(x.t)}<span>${esc(x.why)}</span></p>`).join('')}</div></div>`; } })),
+
+  { when: () => DATA.talk && DATA.talk.lines.length, bg: PAPER, html: () => `${head('Our line', '두 사람의 한마디')}<div class="body">${talkHtml()}</div>
+      <p class="foot">${DATA.talk.n ? '#' + fmt(DATA.talk.n) + ' · ' : ''}${DATA.talk.moment ? `결정적 순간 ‘${esc(DATA.talk.moment)}’에서` : esc(DATA.talk.why || '')}</p>` },
+
+  { bg: T[0].hex, html: () => { const mx = Math.max(...DATA.moods.map((m) => m[1]));
+      return `${head('Mood', '두 사람 사이의 공기')}
+      <div class="body"><div class="moods">${DATA.moods.map((m) => `<span style="font-size:${14 + m[1] / mx * 30}px;opacity:${.5 + m[1] / mx * .5}">${esc(m[0])}</span>`).join('')}</div>
+      ${flowChart()}</div><p class="foot">온도 = 두 사람이 서로에게 얼마나 가까운가. 0은 업무적인 사이, 높을수록 깊은 신뢰와 애정, 0 아래는 적대적인 사이.</p>`; } },
+
+  { bg: T[2].hex, html: () => `${head('Moments', '결정적 순간')}<div class="body"><ol class="tl">${DATA.moments.map((m) => `<li class="${m.key ? 'key' : ''}"><small class="num">#${fmt(m.n)}</small><b>${esc(m.t)}</b><p>${esc(m.p)}</p></li>`).join('')}</ol></div>` },
+
+  { when: () => DATA.places.length || DATA.objects.length, bg: T[1].hex, html: () => `${head('Places & things', '함께 있던 곳, 둘 사이를 오간 것')}<div class="body"><div class="two"><div><h3>장소</h3>${rank2(DATA.places, '')}</div><div><h3>물건</h3>${rank2(DATA.objects, '')}</div></div></div>` },
+  { when: () => DATA.time, bg: T[0].hex, html: () => { const w = DATA.time.week, mx = Math.max(...w);
+      return `${head('Time', `<em>${DATA.time.days}일</em> 동안`, `${DATA.time.first} — ${DATA.time.last}`)}
+      <div class="body"><div><div class="week">${w.map((v) => `<div class="${v === mx ? 'top' : ''}" style="height:${v / mx * 100}%" title="${v}"></div>`).join('')}</div>
+      <div class="wl">${'월화수목금토일'.split('').map((d) => `<span>${d}</span>`).join('')}</div></div>
+      <div class="stats" style="grid-template-columns:1fr"><div><b style="font-family:var(--ko)">${esc(DATA.time.peak)}</b><span>가장 많이 만난 시간</span></div></div></div>
+      <p class="foot">시각 기록이 있는 로그에서만 나오는 카드</p>`; } },
+
+  { bg: '#14140f', html: () => `${head('Colors', `${esc(DATA.pair)}의 색`)}
+      <div class="body" style="justify-content:flex-start;margin-top:16px;gap:10px">
+        <div class="pal">${T.map((c) => `<div style="background:${c.hex};color:${onColor(c.hex)}"><span><b>${esc(c.name)}</b><code>${c.hex.toUpperCase()}</code></span><p>${esc(c.why)}</p></div>`).join('')}</div>
+        <div class="who">${[0, 1].map((i) => { const c = i ? DATA.palette.b : DATA.palette.a; return `<div style="background:${c.hex};color:${onColor(c.hex)}"><small>${esc(who(i).short)}</small><b>${esc(c.name)}</b></div>`; }).join('')}</div></div>` },
+
+  { bg: T[2].hex, html: () => { const s = DATA.scent; return `${head('Scent', `${esc(DATA.pair)}의 향`)}
+      <div class="body"><p class="scent-name">${esc(s.name)}</p>
+      <div class="notes">${[['TOP', s.top], ['MIDDLE', s.middle], ['BASE', s.base]].map(([k, v]) => `<div><small>${k}</small><b>${v.map(esc).join(' · ')}</b></div>`).join('')}</div>
+      <p class="para">${esc(s.note)}</p></div>`; } },
+
+  { when: () => DATA.songs.length, bg: T[3].hex, html: () => `${head('Songs', '어울리는 노래')}<div class="body"><ol class="songs">${DATA.songs.map((s, i) => `<li><span class="i num">${i + 1}</span><div><b>${esc(s.t)}</b><span>${esc(s.by)}</span>
+      <div class="why"><i>WHY?</i><span>${esc(s.why)}</span></div></div></li>`).join('')}</ol></div>` },
+
+  { when: () => DATA.review, bg: '#14140f', html: () => { const r = DATA.review;
+      return `${head('Review', 'Dr. 밴스의 한줄평')}
+      <div class="body" style="justify-content:flex-start;margin-top:22px;gap:14px">
+        <div class="rv-top">${stars(r.stars)}<b class="num">${r.stars.toFixed(1)}</b></div>
+        ${r.scene ? `<p class="rv-scene">마음에 든 장면 <b>#${fmt(r.scene.n)} ${esc(r.scene.t || '')}</b></p>` : ''}
+        <p class="rv-text">${esc(r.text)}</p><p class="rv-by">— DR. VANCE</p></div>`; } },
+
+  { bg: T[0].hex, html: () => `${head('Type', esc(DATA.pair))}
+      <div class="body"><div class="tg">${tagRow('장르', DATA.tags.genre)}${tagRow('관계성', DATA.tags.dynamic)}${tagRow('캐릭터', DATA.tags.chars, '#')}${tagRow('키워드', DATA.tags.keys)}</div></div>
+      <div class="btns" style="position:relative;z-index:6"><button class="btn" id="b-save">요약 이미지 2장으로 저장 (PNG)</button>
+        <div class="row2"><button class="btn ghost" id="b-copy">링크 복사</button><button class="btn ghost" id="b-share">공유하기</button></div></div>` },
+].filter((c) => !c.when || c.when());
+
+const wordsNote = (i) => { const x = (DATA.wordsNote || [])[i]; return x ? `<p class="wnote"><i>★</i><span>상대를 부르는 이름 <b>‘${esc(x.w)}’</b>${josa(x.w, '이/가').slice(x.w.length)} 사실은 <b>${x.rank}위</b>였어요 <u>${fmt(x.n)}회</u></span></p>` : ''; };
+// 말풍선: 같은 사람이 연달아 말하면 이름을 다시 적지 않고 풍선 사이를 좁힌다
+const talkHtml = () => { const L = DATA.talk.lines, small = L.length > 3 || L.reduce((a, l) => a + l.t.length, 0) > 150;
+  return `<div class="talk" style="--ts:${small ? 15 : 18}px">${L.map((l, k) => { const c = wc(l.who), same = k > 0 && L[k - 1].who === l.who;
+    return `<div class="${l.who ? 'r' : ''}${same ? ' same' : ''}">${same ? '' : `<small>${esc(who(l.who).name)}</small>`}<p style="background:${c};color:${onColor(c)}">${esc(l.t)}</p></div>`; }).join('')}</div>`; };
+const stars = (v) => `<span class="stars" aria-label="별 다섯 개 중 ${v}개"><i class="off" style="font-style:normal">★★★★★</i><span style="width:${v / 5 * 100}%">★★★★★</span></span>`;
+const tagRow = (title, rows, pre = '') => rows && rows.length ? `<section><h3>${title}</h3><div>${rows.map(([t, m]) => `<span class="${m ? 'main' : ''}">${pre}${esc(t)}</span>`).join('')}</div></section>` : '';
+
+// 분위기 흐름: 한 줄짜리 선 그래프(단일 계열이라 범례 없음, 표시한 지점만 직접 라벨)
+function flowChart() {
+  const d = DATA.flow, W = 320, H = 150, px = 6, top = 22, bot = 38;
+  const x = (i) => px + i * (W - px * 2) / (d.length - 1), lo0 = Math.min(...d), hi0 = Math.max(...d), pad = Math.max(6, (30 - (hi0 - lo0)) / 2),
+    lo = Math.max(-100, lo0 - pad), hi = Math.min(100, hi0 + pad), y = (v) => top + (hi - v) / (hi - lo || 1) * (H - top - bot);
+  const path = d.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  // 표시 라벨: 점 위·아래의 여러 자리 중에서 선이나 앞서 놓은 라벨과 겹치지 않는 첫 자리에 놓는다
+  const lineY = (xx) => { const t = Math.max(0, Math.min(d.length - 1, (xx - px) / ((W - px * 2) / (d.length - 1)))), a = Math.floor(t), b = Math.min(d.length - 1, a + 1); return y(d[a]) + (y(d[b]) - y(d[a])) * (t - a); };
+  const placed = [];
+  const marks = DATA.flowMarks.map((m) => { const cx = x(m.i), cy = y(d[m.i]), w = Math.max(18, [...m.t].length * 10.5), h = 12;
+    const fitX = (v) => Math.max(px + w / 2, Math.min(W - px - w / 2, v));
+    const clash = (tx, ty) => { const t1 = ty - h, b1 = ty + 2;
+      for (let xx = tx - w / 2; xx <= tx + w / 2; xx += 4) { const ly = lineY(xx); if (ly > t1 - 3 && ly < b1 + 3) return true; }
+      if (t1 < 2 || b1 > H - bot - 2) return true;                          // 그림 위로 넘치거나 아래 기준선에 닿는 자리는 쓰지 않는다
+      return placed.some((p) => Math.abs(p.x - tx) < (p.w + w) / 2 + 4 && Math.abs(p.y - ty) < h + 3); };
+    // 후보 자리: 점 바로 위·아래 → 조금 더 먼 위·아래 → 왼쪽·오른쪽으로 비켜서
+    const cand = [];
+    for (const dx of [0, -(w / 2 + 10), w / 2 + 10, -(w + 16), w + 16]) for (const dy of [-11, 21, -25, 35, -39, 49, -53]) cand.push([fitX(cx + dx), cy + dy]);
+    const [tx, ty] = cand.find(([a, b]) => !clash(a, b)) || [fitX(cx), cy - 11];
+    placed.push({ x: tx, y: ty, w });
+    return `<line x1="${cx}" y1="${cy}" x2="${tx}" y2="${ty > cy ? ty - h : ty + 3}" stroke="var(--line)"/><circle cx="${cx}" cy="${cy}" r="5" fill="var(--bg)" stroke="var(--fg)" stroke-width="2"/><text class="lab" x="${tx}" y="${ty}" text-anchor="middle">${esc(m.t)}</text>`; }).join('');
+  const hits = d.map((v, i) => `<rect class="hit" data-i="${i}" x="${x(i) - 9}" y="0" width="18" height="${H}" fill="transparent"/>`).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="구간별 관계의 온도">
+    <line x1="${px}" x2="${W - px}" y1="${H - bot}" y2="${H - bot}" stroke="var(--line)"/>
+    ${lo < 0 && hi > 0 ? `<line x1="${px}" x2="${W - px}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="${W - px}" y="${y(0) - 4}" text-anchor="end">0</text>` : ''}
+    <path d="${path}" fill="none" stroke="var(--fg)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${marks}
+    <text x="${px}" y="${H - 2}">처음</text><text x="${W - px}" y="${H - 2}" text-anchor="end">지금</text>${hits}</svg>`;
+}
+
+// ── 넘김 ────────────────────────────────────────────────────
+function vars(bg) {
+  const fg = onColor(bg), light = fg !== '#ffffff';
+  return { '--bg': bg, '--fg': fg, '--sub': light ? 'rgba(20,20,15,.62)' : 'rgba(255,255,255,.66)', '--line': light ? 'rgba(20,20,15,.18)' : 'rgba(255,255,255,.24)', '--mark': light ? 'rgba(20,20,15,.14)' : 'rgba(255,255,255,.24)' };
+}
+const styleOf = (bg) => Object.entries(vars(bg)).map(([k, v]) => `${k}:${v}`).join(';');
+
+// 저장 예시: 2장. 1장 = 삽화 + 페어명 + 주요 수치, 2장 = 분석 결과 전부
+function savePage1() {
+  const t = DATA.time, n = [[fmt(V.messages), '메시지'], [fmt(V.dialogues), '마디'], [fmt(Math.round(V.chars / 10000)) + '만', '글자'], ...(t ? [[fmt(t.days), '일']] : [])];
+  return `<div class="pg pg1" style="${styleOf(T[0].hex)}"><div class="art" style="${DATA.cover ? `background-image:url(${DATA.cover})` : `background:${T[1].hex}`}"></div>
+    <div class="meta"><div><h1 class="pairname" style="font-size:${pairSize(287, 68)}px">${esc(DATA.pair)}</h1>${NAMED ? `<p class="names">${esc(DATA.a.name)} × ${esc(DATA.b.name)}</p>` : ''}</div>
+      ${DATA.talk && DATA.talk.lines.length ? talkHtml() : ''}
+      <div class="nums">${n.map(([b, l]) => `<div><b class="num">${b}</b><span>${l}</span></div>`).join('')}</div>
+      <span class="k">${DATA.year} Pair Recap</span></div></div>`;
+}
+function savePage2() {
+  const list = (rows, k, cnt) => rows.slice(0, k).map((r) => esc(r[0]) + (cnt ? `<u>${fmt(r[1])}</u>` : '')).join(' · ');
+  const col = (i) => { const c = wc(i);
+    return `<div class="col" style="background:${c};color:${onColor(c)}"><h3>${esc(who(i).name)}</h3><dl>
+      <div><dt>가장 많이 한 말</dt><dd>${list(DATA.words[i], 5)}</dd></div>
+      <div><dt>그 사람만의 말</dt><dd>${list(DATA.distinct[i], 3)}</dd></div>
+      <div><dt>상대를 부른 이름</dt><dd>${list(DATA.callings[i], 2, true)}</dd></div>
+      <div><dt>입버릇</dt><dd>${list(DATA.habits[i], 2)}</dd></div>
+      ${DATA.quotes[i].length ? `<div><dt>올해의 한마디</dt><dd class="q">“${esc(DATA.quotes[i][0].t)}”</dd></div>` : ''}</dl></div>`; };
+  const mx = Math.max(...DATA.moods.map((m) => m[1])), s = DATA.scent, t = DATA.time;
+  const top3 = (title, rows) => `<div><h4>${title}</h4><ol>${rows.slice(0, 3).map((r) => `<li><span>${esc(r[0])}</span><u>${fmt(r[1])}</u></li>`).join('')}</ol></div>`;
+  return `<div class="pg pg2" style="${styleOf(T[0].hex)}">
+    <div class="inner"><div class="cols">${col(0)}${col(1)}</div>
+    <div class="sec2 mood"><div><h4>두 사람 사이의 공기</h4><div class="moods">${DATA.moods.map((m) => `<span style="font-size:${11 + m[1] / mx * 13}px;opacity:${.55 + m[1] / mx * .45}">${esc(m[0])}</span>`).join('')}</div></div>${flowChart()}</div>
+    <div class="sec2"><h4 style="margin-bottom:10px">결정적 순간</h4><div class="mom" style="--n:${DATA.moments.length}">${DATA.moments.map((m) => `<div><small class="num">#${fmt(m.n)}</small><b>${esc(m.t)}</b></div>`).join('')}</div></div>
+    <div class="sec2 four" style="grid-template-columns:repeat(${t ? 3 : 2},minmax(0,1fr))">${top3('함께 있던 곳', DATA.places)}${top3('둘 사이를 오간 것', DATA.objects)}
+      ${t ? `<div><h4>함께한 시간</h4><ol><li><span>${fmt(t.days)}일</span></li><li style="font-weight:700;font-size:11.5px"><span>${esc(t.peak)}</span></li></ol></div>` : ''}</div>
+    <div class="sec2 ps"><div><h4>${esc(DATA.pair)}의 색</h4><div class="sw">${T.map((c) => `<i style="background:${c.hex}"></i>`).join('')}${T.map((c) => `<span>${esc(c.name)}</span>`).join('')}</div></div>
+      <div class="scent"><h4>${esc(DATA.pair)}의 향</h4><b>${esc(s.name)}</b><dl class="nt">${[['TOP', s.top], ['MID', s.middle], ['BOT', s.base]].map(([k, x]) => `<div><dt>${k}</dt><dd>${x.map(esc).join(', ')}</dd></div>`).join('')}</dl></div></div>
+    ${DATA.songs.length ? `<div class="sec2"><h4>어울리는 노래</h4><p class="song1"><b>${esc(DATA.songs[0].t)}</b> / ${esc(DATA.songs[0].by)}</p></div>` : ''}</div>
+    <div class="ft" style="background:${T[2].hex};color:${onColor(T[2].hex)}"><span class="keys">${[...DATA.tags.genre, ...DATA.tags.dynamic, ...DATA.tags.keys].filter((x) => x[1]).slice(0, 6).map(([k]) => `<em>${esc(k)}</em>`).join('')}</span><span class="url">VANCE.LOVE/2026-VANCE-1ST</span></div></div>`;
+}
+
+// 내용이 카드보다 길면(작은 화면·항목이 많을 때) 본문을 위에서부터 놓고 세로로 스크롤하게 한다
+function fitCard() {
+  const el = card.querySelector('.body'); if (!el) return;
+  el.classList.remove('scroll');
+  el.style.justifyContent = 'flex-start';
+  const over = el.scrollHeight > el.clientHeight + 1;
+  el.style.justifyContent = '';
+  el.classList.toggle('scroll', over); card.dataset.scroll = over ? '1' : '';
+  const end = () => el.classList.toggle('end', el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
+  if (over) { el.onscroll = end; end(); } else { el.onscroll = null; el.classList.remove('end'); }
+}
+addEventListener('resize', fitCard);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitCard);
+let cur = 0;
+const card = $('card'), frame = $('frame');
+$('prog').innerHTML = CARDS.map(() => '<i></i>').join('');
+function show(i, dir) {
+  cur = Math.max(0, Math.min(CARDS.length - 1, i));
+  const c = CARDS[cur];
+  for (const [k, v] of Object.entries({ ...vars(c.bg), '--dx': (dir < 0 ? -14 : 14) + 'px' })) frame.style.setProperty(k, v);
+  card.className = 'card ' + (c.cls || '');
+  NO = cur; card.innerHTML = c.html();
+  fitCard();
+  void card.offsetWidth; card.classList.add('in');
+  [...$('prog').children].forEach((el, k) => el.classList.toggle('on', k <= cur));
+  $('aprev').disabled = cur === 0; $('anext').disabled = cur === CARDS.length - 1;
+  $('tip').style.display = 'none';
+  try { const q = new URLSearchParams(location.search); q.set('c', cur + 1); history.replaceState(null, '', '?' + q); } catch (e) {}
+}
+const go = (d) => { if (cur + d >= 0 && cur + d < CARDS.length) show(cur + d, d); };
+$('zprev').onclick = $('aprev').onclick = () => go(-1);
+$('znext').onclick = $('anext').onclick = () => go(1);
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === ' ') go(1); if (e.key === 'ArrowLeft') go(-1); });
+let sx = null, sy = 0;
+frame.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+frame.addEventListener('touchend', (e) => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1); });
+// 스크롤되는 본문은 넘김 영역을 덮으므로, 눌렀을 때 위치(왼쪽 34% = 이전)로 넘긴다
+card.addEventListener('click', (e) => { if (!e.target.closest('.body.scroll') || e.target.closest('button, a')) return; const r = frame.getBoundingClientRect(); go(e.clientX - r.left < r.width * .34 ? -1 : 1); });
+// 그래프 위에 올리면 구간 값
+card.addEventListener('mousemove', (e) => {
+  const h = e.target.closest && e.target.closest('.hit'), tip = $('tip');
+  if (!h) { tip.style.display = 'none'; return; }
+  const i = +h.dataset.i, r = frame.getBoundingClientRect();
+  tip.textContent = `온도 ${DATA.flow[i] > 0 ? '+' : ''}${DATA.flow[i]}`;
+  tip.style.display = 'block'; tip.style.left = Math.min(e.clientX - r.left + 10, r.width - 130) + 'px'; tip.style.top = (e.clientY - r.top - 38) + 'px';
+});
+// 다시보기 주소: 지금 보고 있는 결과의 주소에서 카드 번호만 뗀 것
+const shareUrl = () => { const q = new URLSearchParams(location.search); q.delete('c'); q.delete('view'); const s = q.toString(); return location.origin + location.pathname + (s ? '?' + s : ''); };
+card.addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'b-save') { const q = new URLSearchParams(location.search); q.delete('c'); q.set('view', 'save'); open('?' + q); }
+  if (b.id === 'b-copy') { try { await navigator.clipboard.writeText(shareUrl()); b.textContent = '복사했습니다'; } catch (err) { prompt('아래 주소를 복사해 주세요', shareUrl()); } setTimeout(() => { b.textContent = '링크 복사'; }, 1600); }
+  if (b.id === 'b-share') { if (navigator.share) { try { await navigator.share({ title: `${DATA.pair} · ${DATA.year} Pair Recap`, url: shareUrl() }); } catch (err) {} } else { try { await navigator.clipboard.writeText(shareUrl()); b.textContent = '주소를 복사했습니다'; } catch (err) { prompt('아래 주소를 복사해 주세요', shareUrl()); } } }
+});
+card.addEventListener('mouseleave', () => { $('tip').style.display = 'none'; });
+const VIEW = QS.get('view');
+if (VIEW === 'save') {
+  const pg = QS.get('p');
+  document.body.classList.add('flat');
+  document.querySelector('.stage').remove();
+  document.body.insertAdjacentHTML('afterbegin', `<div class="pages ${pg ? 'one' : ''}">${pg === '2' ? '' : savePage1()}${pg === '1' ? '' : savePage2()}</div>`);
+  // 내용이 지면보다 길면 안쪽 묶음을 통째로 줄여(글자 크기·여백 함께) 지면 안에 넣는다
+  const fitPage = (page, el, baseW) => { if (!page) return;
+    el.style.flex = 'none'; el.style.height = 'auto';
+    for (let z = 1; z >= 0.6; z -= 0.02) { el.style.zoom = z; el.style.width = (baseW / z) + 'px'; page.dataset.fit = z.toFixed(2); if (page.scrollHeight <= page.clientHeight) break; }
+    el.style.flex = '1'; el.style.height = ''; };
+  const fitAll = () => { const a = document.querySelector('.pg1'), b = document.querySelector('.pg2');
+    if (a) fitPage(a, a.querySelector('.meta'), 343); if (b) fitPage(b, b.querySelector('.inner'), 724); document.body.dataset.done = '1'; };
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(fitAll);
+  // PNG 저장: 버튼 하나. 저장 화면을 열면 두 장을 미리 만들어 두고, 누르는 순간에는 내보내기만 한다.
+  //  - 휴대폰·태블릿: 공유 시트로 두 장을 한꺼번에 넘긴다(거기서 '이미지 저장'을 고르면 사진첩에 두 장이 들어간다)
+  //  - 컴퓨터: 두 장을 zip 하나로 묶어 내려받는다(파일 두 개를 연달아 내려받으면 브라우저가 두 번째를 막는다)
+  if (!pg) {
+    document.body.insertAdjacentHTML('beforeend', `<div class="savebar"><button class="btn" id="dl" disabled>이미지를 준비하는 중…</button><span id="dl-msg"></span></div>`);
+    const base = (DATA.pair || 'recap').replace(/[\\/:*?"<>|\s]+/g, '_'), btn = document.getElementById('dl'), msg = document.getElementById('dl-msg');
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const lib = () => window.htmlToImage ? Promise.resolve() : new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+    const shot = async (k) => { const el = document.querySelector('.pg' + k), z = el.style.zoom; el.style.zoom = 1;   // 화면용 축소를 풀고 원래 크기로 찍는다
+      try { return await htmlToImage.toBlob(el, { pixelRatio: k === 1 ? 3 : 2, cacheBust: true, width: el.offsetWidth, height: el.offsetHeight }); } finally { el.style.zoom = z; } };
+    // 압축하지 않고 묶기만 하는 zip (PNG 는 이미 압축되어 있다)
+    const crcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+    const crc32 = (u8) => { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = crcT[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+    const zip = (files) => { const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+      for (const f of files) { const name = enc.encode(f.name), crc = crc32(f.data), h = new DataView(new ArrayBuffer(30));
+        h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint32(14, crc, true); h.setUint32(18, f.data.length, true); h.setUint32(22, f.data.length, true); h.setUint16(26, name.length, true);
+        parts.push(new Uint8Array(h.buffer), name, f.data);
+        const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint32(16, crc, true); c.setUint32(20, f.data.length, true); c.setUint32(24, f.data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+        central.push(new Uint8Array(c.buffer), name); off += 30 + name.length + f.data.length; }
+      const csize = central.reduce((a, x) => a + x.length, 0), e = new DataView(new ArrayBuffer(22));
+      e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+      return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: 'application/zip' }); };
+    let imgs = null;
+    const prepare = async () => {
+      try { await lib(); const b1 = await shot(1), b2 = await shot(2);
+        imgs = [new File([b1], `${base}_recap_1.png`, { type: 'image/png' }), new File([b2], `${base}_recap_2.png`, { type: 'image/png' })];
+        // 미리보기를 만들어진 그림으로 바꿔 둔다 → 길게 누르거나 우클릭해서 한 장씩 저장할 수 있다
+        const wrapEl = document.querySelector('.pages'); removeEventListener('resize', window.__fit || (() => {}));
+        wrapEl.classList.add('imgs'); wrapEl.style.cssText = '';
+        wrapEl.innerHTML = imgs.map((f, k) => `<img class="shot s${k + 1}" src="${URL.createObjectURL(f)}" alt="요약 이미지 ${k + 1}장">`).join('');
+        msg.textContent = touch ? '이미지를 길게 눌러 저장할 수도 있습니다' : '이미지를 우클릭해 저장할 수도 있습니다';
+        btn.disabled = false; btn.textContent = '요약 이미지 2장 저장'; document.body.dataset.ready = imgs.map((f) => f.size).join(',');
+      } catch (e) { btn.textContent = '이미지를 만들지 못했습니다'; msg.textContent = '화면을 캡처해 주세요.'; document.body.dataset.ready = 'error:' + (e && e.message); }
+    };
+    const down = (blob, name) => { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
+    btn.onclick = async () => {
+      if (!imgs) return;
+      if (touch && navigator.canShare && navigator.canShare({ files: imgs })) {
+        try { await navigator.share({ files: imgs }); msg.textContent = ''; return; } catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      // zip 안의 파일 이름은 영문으로 둔다(한글 이름은 일부 압축 풀기 프로그램에서 깨진다)
+      const data = await Promise.all(imgs.map(async (f, k) => ({ name: `recap_${k + 1}.png`, data: new Uint8Array(await f.arrayBuffer()) })));
+      const z = zip(data); down(z, `${base}_recap.zip`);
+      if (QS.get('auto')) window.__zipurl = URL.createObjectURL(z);   // 검증용
+      msg.textContent = '두 장을 zip 하나로 내려받았습니다'; document.body.dataset.zip = z.size;
+    };
+    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => setTimeout(prepare, 600));
+    if (QS.get('auto')) { const t = setInterval(async () => { if (!document.body.dataset.ready) return; clearInterval(t); btn.click();
+      setTimeout(() => { document.body.dataset.done2 = '1'; }, 1500); }, 300); }
+  }
+  if (!pg) {   // 트위터에서처럼 두 장을 같은 높이로 나란히, 창 크기에 맞춰 축소
+    const wrap = document.querySelector('.pages'), [p1, p2] = wrap.children, k2 = 1200 / 1024;
+    const fit = () => { const z = Math.min(1, (innerWidth - 56 - 12) / (343 + 724 * k2), (innerHeight - 96) / 1200);
+      p1.style.zoom = z; p2.style.zoom = z * k2; };
+    wrap.style.cssText = 'gap:12px;padding:20px 28px 76px;height:100vh;align-items:center';
+    fit(); window.__fit = fit; addEventListener('resize', fit);
+  }
+} else show((+new URLSearchParams(location.search).get('c') || 1) - 1, 1);
+</script>
+</body>
+</html>
