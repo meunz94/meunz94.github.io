@@ -22,7 +22,7 @@ const FONTS = [
 
 const TYPE_KEYS = ['font', 'size', 'weight', 'ls', 'lh', 'gap', 'cmLs'];
 const LAYOUT_KEYS = ['col', 'padX', 'padY'];      // 테마에 같이 담는 값: 이름 칸 너비·여백 (담겨 있는 테마에서만 적용)
-const DEFAULT_SET = { creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
+const DEFAULT_SET = { charBreak: false, creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
 
 /* 처음 한 번만 들어가는 기본값. 색·설명은 자리만 잡아둔 것이라 편집 화면에서 바꾸면 된다. */
 const SEED = () => ({
@@ -298,6 +298,7 @@ function newPage(first) {
   page.style.setProperty('--gap', set.gap + 'em');
   page.style.setProperty('--padx', set.padX + 'px');
   page.classList.toggle('tabmode', set.labelMode === 'tab');
+  page.classList.toggle('charbreak', !!set.charBreak);
   page.style.setProperty('--bold', set.weight >= 600 ? 900 : 700);
   Object.assign(page.style, {
     height: isAuto() ? 'auto' : fixedHeight() + 'px', padding: `${set.padY}px ${set.padX}px`, fontFamily: FONTS.find(f => f.id === set.font)?.css || FONTS[0].css,
