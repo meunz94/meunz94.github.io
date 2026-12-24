@@ -26,6 +26,10 @@
   .hint { font: 500 12.5px/1.55 var(--ko); color: var(--sub); word-break: keep-all; }
   .err { font: 600 13px/1.5 var(--ko); color: #a3322f; }
   .err:empty { display: none; }
+  .pop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(12, 12, 10, .72); }
+  .pop[hidden] { display: none; }
+  .pop > div { background: var(--paper); border-radius: 22px; padding: 30px 28px 24px; width: min(100%, 380px); display: flex; flex-direction: column; gap: 22px; text-align: center; }
+  .pop p { font: 800 17px/1.5 var(--ko); color: var(--ink); word-break: keep-all; }
   .formats { list-style: none; margin-top: 14px; display: flex; flex-direction: column; gap: 9px; }
   .formats li { font: 500 12.5px/1.5 var(--ko); color: var(--sub); word-break: keep-all; }
   .formats b { display: block; font-weight: 700; color: var(--ink); }
@@ -141,6 +145,7 @@
     </div>
   </section>
 </main>
+<div class="pop" id="pop" hidden><div><p>크레딧이 소진되었습니다. 감사합니다.</p><button class="btn" id="pop-ok">확인</button></div></div>
 
 <main class="wrap" id="s-wait">
   <section class="panel wait">
@@ -287,7 +292,11 @@ async function gz(str) {
   return { body: buf, headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' } };
 }
 
+let closed = false;
+function shut() { closed = true; $('pop').hidden = false; }
+$('pop-ok').onclick = () => { $('pop').hidden = true; };
 $('go').onclick = async () => {
+  if (closed) { shut(); return; }
   const userIdx = isPC(0) ? 0 : isPC(1) ? 1 : -1;
   const person = (i) => ({ name: $('n' + i).value.trim(), aliases: $('a' + i).value.split(/[,，、]/).map((x) => x.trim()).filter(Boolean), user: userIdx === i });
   const payload = Object.assign({}, parsed, {
@@ -299,6 +308,7 @@ $('go').onclick = async () => {
     const { body, headers } = await gz(JSON.stringify(payload));
     const r = await fetch(API + '/api/jobs', { method: 'POST', body, headers });
     const d = await r.json();
+    if (d.closed) shut();
     if (!r.ok) throw new Error(d.error || '요청에 실패했습니다.');
     store.set('pr_job', d.id);
     history.replaceState(null, '', '?job=' + d.id);
@@ -316,6 +326,7 @@ function watch(id) {
     try {
       const d = await (await fetch(API + '/api/jobs/' + id, { cache: 'no-store' })).json();
       if (d.status === 'done') { location.replace('result.html?r=' + encodeURIComponent(API + '/api/jobs/' + id + '/result.json')); return; }
+      if (d.closed) shut();
       if (d.status === 'error' || d.error && !d.status) { $('wait-err').textContent = d.error || '만드는 중 문제가 생겼습니다.'; return; }
       $('pct').textContent = Math.floor(d.progress || 0); $('bar').style.width = (d.progress || 0) + '%';
       if (d.pair) $('w-pair').textContent = d.pair;
@@ -326,7 +337,7 @@ function watch(id) {
   tick();
 }
 
-fetch(API + '/api/health').then((r) => r.json()).then((d) => { $('pw-wrap').hidden = !d.password; }).catch(() => {});
+fetch(API + '/api/health').then((r) => r.json()).then((d) => { $('pw-wrap').hidden = !d.password; if (d.closed) shut(); }).catch(() => {});
 const QS = new URLSearchParams(location.search), job = QS.get('job');
 if (job) watch(job);
 // 시안 확인용: ?demo=filled (채운 모습) · ?demo=wait (기다리는 화면)
