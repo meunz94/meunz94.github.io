@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
+<title>발췌기</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Noto+Serif+KR:wght@300;400;500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="login-box">
+    <h1>발췌기</h1>
+    <input id="loginPw" type="password" placeholder="비밀번호" autocomplete="current-password">
+    <button class="btn primary" type="submit">들어가기</button>
+    <p id="loginMsg" class="msg"></p>
+  </form>
+</div>
+
+<div id="app" class="app" hidden>
+  <aside class="side">
+    <nav class="tabs" id="tabs">
+      <button data-tab="text" class="on">본문</button>
+      <button data-tab="theme">대사·크레딧</button>
+      <button data-tab="type">서체</button>
+      <button data-tab="size">레이아웃</button>
+      <button data-tab="out">내보내기</button>
+    </nav>
+
+    <section class="panel on" data-panel="text">
+      <label class="f"><span>제목</span><input id="title" type="text"></label>
+      <label class="f"><span>본문</span><textarea id="text" rows="10" placeholder="로그를 붙여넣으세요"></textarea></label>
+      <div class="row">
+        <button class="btn" id="paste">붙여넣기</button>
+        <button class="btn primary" id="ai">AI 화자 분리</button>
+        <button class="btn" id="clearAnn">표시 지우기</button>
+      </div>
+      <p id="aiMsg" class="msg"></p>
+      <p class="help">미리보기에서 글자를 선택하면 형광펜·밑줄·설명(밑줄 아래 작은 글)·화자 지정 버튼이 나옵니다.<br>본문에 <code>^[내용]</code> 을 쓰면 그 자리에 번호가 붙고 내용은 아래 주석으로 내려갑니다.<br>본문에 <code>```html … ```</code> 로 감싼 HTML 은 그대로 그려집니다.<br>한 줄에 <code>===</code> 만 쓰면 그 자리에서 다음 장으로 넘깁니다.</p>
+    </section>
+
+    <section class="panel" data-panel="theme">
+      <label class="f"><span>이름 라벨</span>
+        <select data-set="labelMode"><option value="col">왼쪽 칸 (이름 · 글 나란히)</option><option value="inline">대사 앞</option><option value="off">끔</option></select>
+      </label>
+      <label class="f" id="colRow"><span>이름 칸 너비 <output></output></span><input type="range" data-set="col" min="2" max="12" step="0.25"></label>
+      <div class="f"><span>화자 표시</span>
+        <label class="ck"><input type="checkbox" data-set="dcolor"> 대사 글자색</label>
+        <label class="ck"><input type="checkbox" data-set="star"> 별표(*) 지우기</label>
+      </div>
+      <label class="f"><span>대사 따옴표</span>
+        <select data-set="quote"><option value="keep">원문 그대로</option><option value="add">붙이기</option><option value="remove">떼기</option></select>
+      </label>
+      <div class="f"><span>크레딧</span>
+        <select id="crType">
+          <option value="none">없음</option>
+          <option value="maker">캐릭터 (@제작자)</option>
+          <option value="char">캐릭터</option>
+          <option value="pair">캐릭터 X 캐릭터</option>
+          <option value="au">캐릭터 · AU</option>
+          <option value="custom">직접 입력</option>
+        </select>
+        <input id="crName" type="text" placeholder="캐릭터 이름">
+        <input id="crName2" type="text" placeholder="캐릭터 이름 (둘째)">
+        <input id="crMaker" type="text" placeholder="제작자 이름">
+        <input id="crAu" type="text" placeholder="AU 이름">
+        <input id="credit" type="text" placeholder="크레딧 문구">
+        <div class="seg" data-seg="creditAlign"><button data-v="left">왼쪽</button><button data-v="center">가운데</button><button data-v="right">오른쪽</button></div>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="type">
+      <label class="f"><span>폰트</span><select data-set="font" id="font"></select></label>
+      <label class="f"><span>글자 크기 <output></output></span><input type="range" data-set="size" min="20" max="60" step="1"></label>
+      <label class="f"><span>글자 굵기 <output></output></span><input type="range" data-set="weight" min="100" max="900" step="100"></label>
+      <label class="f"><span>자간 <output></output></span><input type="range" data-set="ls" min="-0.08" max="0.3" step="0.01"></label>
+      <label class="f"><span>행간 <output></output></span><input type="range" data-set="lh" min="1.2" max="2.6" step="0.05"></label>
+      <label class="f"><span>문단 간격 <output></output></span><input type="range" data-set="gap" min="0" max="2.5" step="0.05"></label>
+      <label class="f"><span>밑줄 설명 자간 <output></output></span><input type="range" data-set="cmLs" min="-0.08" max="0.5" step="0.01"></label>
+      <label class="ck"><input type="checkbox" data-set="justify"> 양쪽 정렬</label>
+      <button class="btn" id="typeReset">테마 기본값으로 초기화</button>
+    </section>
+
+    <section class="panel" data-panel="size">
+      <div class="f"><span>비율</span>
+        <div class="seg" data-seg="ratio"><button data-v="1:1">1:1</button><button data-v="4:5">4:5</button><button data-v="3:4">3:4</button><button data-v="auto">자동</button></div>
+      </div>
+      <label class="f"><span>가로 여백 <output></output></span><input type="range" data-set="padX" min="20" max="260" step="2"></label>
+      <label class="f"><span>상하 여백 <output></output></span><input type="range" data-set="padY" min="20" max="260" step="2"></label>
+      <label class="f"><span>HTML 블록 크기 <output></output></span><input type="range" data-set="htmlScale" min="0.4" max="2" step="0.05"></label>
+      <div class="f"><span>세로 정렬</span>
+        <div class="seg" data-seg="valign"><button data-v="top">위</button><button data-v="center">가운데</button></div>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="out">
+      <div class="f"><span>페어</span>
+        <div class="row"><select id="pair"></select><button class="btn" id="pairEdit">편집</button><button class="btn" id="pairNew">새 페어</button></div>
+      </div>
+      <div class="f"><span>테마</span>
+        <div class="chips" id="themes"></div>
+        <div class="row"><button class="btn" id="themeEdit">편집</button><button class="btn" id="themeNew">새 테마</button></div>
+        <label class="ck"><input type="checkbox" data-set="keepType"> 테마를 바꿔도 서체 설정 유지 (색만 바꾸기)</label>
+      </div>
+      <div class="f"><span>해상도</span>
+        <div class="seg" data-seg="scale"><button data-v="1">1080px</button><button data-v="2">2160px</button><button data-v="3">3240px</button></div>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="saveAll">모두 저장</button>
+        <button class="btn" id="shareAll">공유</button>
+      </div>
+      <p id="outMsg" class="msg"></p>
+      <p class="help">장마다 아래의 복사·저장 버튼으로 한 장씩 내보낼 수도 있습니다.</p>
+      <button class="btn" id="logout">로그아웃</button>
+    </section>
+  </aside>
+
+  <main class="stage" id="stage"></main>
+</div>
+
+<div id="topbar" class="topbar" hidden>
+  <div id="histbar" class="penbar"><button id="undo" title="되돌리기">←</button><button id="redo" title="다시 실행">→</button></div>
+  <div id="penbar" class="penbar"></div>
+</div>
+<div id="zoombar" class="penbar zoombar" hidden><button data-z="-1" title="작게">−</button><button data-z="0" id="zoomVal" title="화면에 맞춤">100%</button><button data-z="1" title="크게">＋</button></div>
+<div id="selbar" class="selbar" hidden></div>
+<div id="namemenu" class="selbar" hidden></div>
+
+<dialog id="dlg" class="dlg"><form method="dialog" id="dlgBody"></form></dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

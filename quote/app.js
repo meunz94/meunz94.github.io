@@ -1,0 +1,935 @@
+'use strict';
+/* 발췌기 — 글 → 이미지. 저장: 설정·글은 이 기기(localStorage), 페어·테마는 서버. */
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+const API = location.hostname === 'vance.love' ? 'https://marinara.vance.zip/quote-api' : 'api';
+const W = 1080;
+const QUOTES = '"“”„‟「」『』«»';
+
+const FONTS = [
+  { id: 'pretendard', name: 'Pretendard', css: "'Pretendard', sans-serif" },
+  { id: 'notoserif', name: 'Noto Serif KR', css: "'Noto Serif KR', serif" },
+  { id: 'notosans', name: 'Noto Sans KR', css: "'Noto Sans KR', sans-serif" },
+  { id: 'tangba', name: '탕바', css: "'Tangba', serif" },
+  { id: 'limgul', name: '림굴', css: "'Limgul', sans-serif" },
+];
+
+const TYPE_KEYS = ['font', 'size', 'weight', 'ls', 'lh', 'gap', 'cmLs'];
+const DEFAULT_SET = { keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
+
+/* 처음 한 번만 들어가는 기본값. 색·설명은 자리만 잡아둔 것이라 편집 화면에서 바꾸면 된다. */
+const SEED = () => ({
+  pairs: [
+    { id: 'vb', name: '밴스X블랑', chars: [
+      { id: 'vance', name: '밴스', aliases: '변정원, 책임자님', desc: '', user: false, light: '#2f5fd0', dark: '#8fb4ff' },
+      { id: 'blanc', name: '블랑', aliases: '', desc: '', user: true, light: '#b8457a', dark: '#f2a3c4' } ] },
+    { id: 'ki', name: '키요시X이즈미', chars: [
+      { id: 'kiyoshi', name: '키요시', aliases: '', desc: '', user: false, light: '#2f5fd0', dark: '#9db8e8' },
+      { id: 'izumi', name: '이즈미', aliases: '', desc: '', user: true, light: '#b8457a', dark: '#e8b09d' } ] },
+  ],
+  themes: [
+    { id: 'light', type: { font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8 }, alt: '#7b8494', name: '라이트', pair: null, dark: false, bg: '#ffffff', fg: '#1f2328', sub: '#8a9099', h1: '#fff1a8', h2: '#ffd6e0', h3: '#cfe8ff', ul: '#1f2328', labels: {} },
+    { id: 'dark', type: { font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8 }, alt: '#9aa0ab', name: '다크', pair: null, dark: true, bg: '#17181c', fg: '#e6e6e6', sub: '#7d828c', h1: '#5c5320', h2: '#5a2f3d', h3: '#27455f', ul: '#e6e6e6', labels: {} },
+  ],
+});
+
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+let token = localStorage.getItem('qt.token') || '';
+let store = load('qt.store', null);
+const state = Object.assign({ text: '', title: '', credit: '', cr: {}, ann: {}, pairId: '', themeId: '', set: {} }, load('qt.state', {}));
+state.cr = Object.assign({ type: state.credit ? 'custom' : 'none', name: '', name2: '', maker: '', au: '' }, state.cr);
+if (state.set.pad != null && state.set.padX == null) state.set.padX = state.set.padY = state.set.pad;      // 예전 저장값(여백 하나) 옮기기
+if (state.set.label === false && !state.set.labelMode) state.set.labelMode = 'off';
+state.set = Object.assign({}, DEFAULT_SET, state.set);
+const set = state.set;
+
+/* ───────── 서버 ───────── */
+async function api(path, method = 'GET', body) {
+  const r = await fetch(`${API}/${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || `오류 ${r.status}`); e.status = r.status; throw e; }
+  return d;
+}
+const pushStore = debounce(() => api('store', 'PUT', { store }).catch(e => console.warn('저장 실패', e)), 600);
+function saveStore() { localStorage.setItem('qt.store', JSON.stringify(store)); pushStore(); }
+const saveState = debounce(() => {
+  const keys = new Set(parse().map(i => i.key));
+  for (const k of Object.keys(state.ann)) if (!keys.has(k)) delete state.ann[k];
+  localStorage.setItem('qt.state', JSON.stringify(state));
+  commit();
+}, 400);
+
+/* 되돌리기·다시 실행: 저장할 때마다 상태를 통째로 쌓아 둔다 */
+const hist = []; let hi = -1;
+function commit() {
+  const snap = JSON.stringify(state);
+  if (snap === hist[hi]) return;
+  hist.splice(hi + 1); hist.push(snap); if (hist.length > 200) hist.shift();
+  hi = hist.length - 1; syncHist();
+}
+function travel(d) {
+  commit();                                     // 방금 한 일도 기록에 넣고 나서 움직인다
+  if (!hist[hi + d]) return;
+  hi += d;
+  const snap = JSON.parse(hist[hi]);
+  Object.assign(set, snap.set); delete snap.set;
+  Object.assign(state, snap);
+  localStorage.setItem('qt.state', hist[hi]);
+  syncControls(); renderPairTheme(); renderPenbar(); layout(); syncHist();
+}
+function syncHist() { const u = $('#undo'), r = $('#redo'); if (u) { u.disabled = hi <= 0; r.disabled = hi >= hist.length - 1; } }
+document.addEventListener('keydown', e => {
+  if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+  e.preventDefault(); travel(e.shiftKey ? 1 : -1);
+});
+
+/* ───────── 페어·테마 ───────── */
+const themeType = t => Object.assign(Object.fromEntries(TYPE_KEYS.map(k => [k, DEFAULT_SET[k]])), t?.type);
+function applyThemeType(force) { if (force || !set.keepType) Object.assign(set, themeType(curTheme())); }      // '서체 유지'를 켜면 테마를 바꿔도 색만 바뀐다
+const curPair = () => store.pairs.find(p => p.id === state.pairId) || store.pairs[0];
+const themesFor = p => store.themes.filter(t => !t.pair || t.pair === p?.id);      // 공용 테마는 모든 페어가 함께 쓰고, 전용 테마만 페어마다 다르다
+function curTheme() {
+  const list = themesFor(curPair());
+  return list.find(t => t.id === state.themeId) || list[0] || store.themes[0];
+}
+function charColor(n) {
+  const c = curPair()?.chars[n - 1], t = curTheme();
+  if (!c) return null;
+  return t.labels?.[c.id] || (t.dark ? c.dark : c.light);
+}
+
+function creditParts() {                      // [[글, 보조색 여부], ...] — 이름은 본문 색, 괄호·AU 는 보조 색
+  const c = state.cr, n = c.name.trim();
+  if (c.type === 'maker') return [[n, 0], [c.maker.trim() ? ` (@${c.maker.trim().replace(/^@/, '')})` : '', 1]];
+  if (c.type === 'char') return [[n, 0]];
+  if (c.type === 'pair') return [[[n, c.name2.trim()].filter(Boolean).join(' X '), 0]];
+  if (c.type === 'au') { const au = c.au.trim(); return [[n, 0], [au ? ` · ${au}${/au$/i.test(au) ? '' : ' AU'}` : '', 1]]; }
+  if (c.type === 'custom') return state.credit.trim().split(/(\([^()]*\))/).map(t => [t, /^\(/.test(t) ? 1 : 0]);
+  return [];
+}
+
+/* ───────── 글 → 문단 ───────── */
+function parse() {
+  const seen = {}; let fn = 0;
+  const htmls = [];                              // ```html … ``` 블록(또는 태그 한 줄)은 글이 아니라 그림으로 넣는다
+  const src = state.text.replace(/```[a-z]*[ \t]*\n?([\s\S]*?)```/gi, (m, body) => /^\s*</.test(body) ? `\n\u0000${htmls.push(body.trim()) - 1}\n` : m);
+  const items = src.split('\n').map(l => l.trim()).filter(Boolean).map(t => {
+    if (/^={3,}$/.test(t)) return { br: true };
+    if (/^<([a-z][\w-]*)[\s>][\s\S]*<\/\1>$/i.test(t)) t = `\u0000${htmls.push(t) - 1}`;
+    if (t[0] === '\u0000') { const h = htmls[+t.slice(1)]; return { html: h, key: 'html:' + h.length + ':' + h.slice(0, 40), notes: [] }; }
+    const n = seen[t] = (seen[t] || 0) + 1, notes = [];
+    for (const m of t.matchAll(/\^\[([^\]]*)\]/g)) notes.push({ a: m.index, b: m.index + m[0].length, n: ++fn, text: m[1].trim() });   // ^[주석]
+    return { text: t, key: n > 1 ? `${t}#${n}` : t, notes };
+  });
+  const real = items.filter(i => i.text != null);
+  real.forEach((it, i) => {                    // 다음 문단이 번역으로 시작하면 이 문단의 마지막 대사는 '원어'
+    const nx = real[i + 1], first = nx && (state.ann[nx.key]?.segs || []).slice().sort((x, y) => x[0] - y[0]).find(s => s[2] !== 'x');
+    it.transNext = !!first && first[2] === 't';
+  });
+  return items;
+}
+function sentenceCuts(it) {
+  const out = [], re = /[.!?…。~]+["'”’」』)\]*]*\s+/g;
+  let m; while ((m = re.exec(it.text))) { const c = m.index + m[0].length; if (!it.notes.some(n => c > n.a && c < n.b)) out.push(c); }
+  return out;
+}
+const WRAP = QUOTES + '()（）';
+const ALT_RE = /\([^()]*\)|（[^（）]*）|(?<![\p{L}\p{N}])'[^']+'(?![\p{L}\p{N}])|‘[^‘’]+’/gu;
+
+/* 문단 하나(또는 그 일부 from~to)를 <p> 로. 글자마다 원문 위치(data-o)를 남겨서 선택 → 표시로 되돌린다.
+   구간(segs) 종류: 숫자 = 그 인물의 대사(0 = 화자 모름), 't' = 바로 앞 대사의 번역, 'x' = 원문에 적힌 화자 이름(그리지 않음) */
+function buildPara(it, from = 0, to = it.text.length) {
+  const t = it.text, n = t.length, a = state.ann[it.key] || {};
+  const segs = (a.segs || []).slice().sort((x, y) => x[0] - y[0]), marks = a.marks || [];
+  const seg = new Int16Array(n).fill(-1), hl = new Uint8Array(n), ul = new Uint8Array(n), cm = new Int16Array(n), hide = new Uint8Array(n), alt = new Uint8Array(n), bd = new Uint8Array(n);
+  segs.forEach((s, i) => { for (let k = s[0]; k < Math.min(s[1], n); k++) { seg[k] = i; if (s[2] === 'x') hide[k] = 1; } });
+  marks.forEach(([x, y, ty], mi) => { for (let k = x; k < Math.min(y, n); k++) ty === 'b' ? bd[k] = 1 : ty === 'u' ? ul[k] = 1 : ty === 'c' ? (cm[k] = mi + 1, ul[k] = 1) : hl[k] = +ty[1]; });
+  for (const m of t.matchAll(ALT_RE)) alt.fill(1, m.index, m.index + m[0].length);
+  for (const f of it.notes) hide.fill(1, f.a, f.b);
+  if (set.star) for (let k = 0; k < n; k++) if (t[k] === '*') hide[k] = 1;
+  for (const s of segs) {
+    const isT = s[2] === 't';
+    if (s[2] === 'x' || (!isT && set.quote === 'keep')) continue;
+    const x = s[0], y = Math.min(s[1], n) - 1, set_ = isT ? WRAP : QUOTES;
+    if (set_.includes(t[x])) hide[x] = 1;
+    if (y > x && set_.includes(t[y])) hide[y] = 1;
+  }
+  const kind = i => seg[i] < 0 || segs[seg[i]][2] === 'x' ? 'n' : segs[seg[i]][2] === 't' ? 't' : 'd';
+  const nameOf = si => {                         // 인물 목록에 없는 화자는 원문에 적힌 이름(x 구간)을 쓴다
+    const s = segs[si];
+    if (s[3]) return s[3];                       // 직접 입력한 이름
+    if (s[2] > 0) return curPair().chars[s[2] - 1]?.name || '';
+    const px = segs[si - 1];
+    return px && px[2] === 'x' ? t.slice(px[0], px[1]).replace(/[\s|:：]+$/, '').trim() : '';
+  };
+  const hasTrans = si => segs[si + 1]?.[2] === 't' || (it.transNext && !segs.slice(si + 1).some(s => s[2] !== 'x'));
+  const colMode = set.labelMode === 'col', p = el('p');
+  p.dataset.k = it.key; p._notes = it.notes.filter(f => f.a >= from && f.a < to);
+  let box = p, boxKey = null, ruby = null, rubyCm = 0, lastSpeaker = null;
+  const opened = new Set();
+  for (let k = 0; k < from; k++) if (kind(k) === 'd') lastSpeaker = segs[seg[k]][2];
+  const extra = (cls, text, color, tag = 'span') => { const s = el(tag, cls, text); s.dataset.x = '1'; if (color) s.style.color = color; (ruby || box).append(s); return s; };
+  const endRuby = () => { if (ruby) { const rt = el('span', 'cmt', marks[rubyCm - 1][3]); rt.dataset.x = '1'; rt.style.marginTop = cmShift + 'px'; rt.style.marginBottom = cmBottom + 'px'; rt.style.letterSpacing = set.cmLs + 'em'; ruby.append(rt); ruby = null; rubyCm = 0; } };
+  const blank = i => hide[i] || /\s/.test(t[i]);
+  let i = from;
+  while (i < to) {
+    const si = seg[i], kd = kind(i), s = kd === 'n' ? null : segs[si];
+    const color = kd === 'd' && s[2] > 0 ? charColor(s[2]) : null;
+    const key = kd === 'n' ? 'n' : kd + si;
+    const note = it.notes.find(f => f.a === i);
+    if (colMode && key !== boxKey) {              // 이름 칸 모드: 대사·번역·지문을 줄을 바꿔 따로 놓는다
+      let j = i; while (j < to && blank(j) && (kind(j) === 'n' ? 'n' : kind(j) + seg[j]) === key && !it.notes.some(f => f.a === j)) j++;
+      if (j < to && j > i && (kind(j) === 'n' ? 'n' : kind(j) + seg[j]) === key) { i = j; continue; }     // 칸 앞머리의 빈칸은 버린다
+      if (j >= to && !note) break;
+      endRuby();
+      box = el('span', 'blk' + (kd === 'd' ? ' d' : kd === 't' ? ' d tr' : '') + (kd === 'd' && hasTrans(si) ? ' orig' : ''));
+      if (kd !== 'n') box.style.paddingLeft = colPx + 'px';      // 번역 줄은 글자가 작아도 같은 자리에서 시작
+      p.append(box); boxKey = key;
+    }
+    if (s && !opened.has(si) && from <= s[0]) {      // 구간의 첫 글자가 숨겨져 있어도(따옴표 등) 한 번은 연다
+      opened.add(si);
+      if (kd === 'd') {
+        const name = nameOf(si);
+        let lb = null;
+        if (colMode) { if (name) lb = extra('lb col', name, color); }
+        else if (set.labelMode === 'inline' && name && lastSpeaker !== s[2]) lb = extra('lb', name, color);
+        if (lb) lb.dataset.seg = s[0];
+        lastSpeaker = s[2];
+        if (set.quote === 'add') extra('q', '“', set.dcolor ? color : null);
+      } else if (kd === 't') extra('q tr', '(');
+    }
+    if (note) { endRuby(); extra('fn', note.n + ')', null, 'sup'); }
+    if (!hide[i]) {
+      let j = i + 1;
+      while (j < to && !hide[j] && seg[j] === si && hl[j] === hl[i] && ul[j] === ul[i] && cm[j] === cm[i] && alt[j] === alt[i] && bd[j] === bd[i]) j++;
+      const hs = hl[i] && (i === from || hl[i - 1] !== hl[i]), he = hl[i] && (j >= to || hl[j] !== hl[i]);
+      const us = ul[i] && (i === from || !ul[i - 1] || cm[i - 1] !== cm[i]), ue = ul[i] && (j >= to || !ul[j] || cm[j] !== cm[i]);
+      const cls = [hl[i] ? 'h' + hl[i] : '', ul[i] ? 'ul' : '', bd[i] ? 'b' : '', hs ? 'hs' : '', he ? 'he' : '', us ? 'us' : '', ue ? 'ue' : '', hs || us ? 'xs' : '', he || ue ? 'xe' : '', alt[i] ? 'alt' : '', kd === 't' ? 'tr' : '', /[\u3040-\u30ff\u4e00-\u9fff]/.test(t.slice(i, j)) ? 'cjk' : '', !colMode && kd === 'd' && hasTrans(si) ? 'orig' : ''].filter(Boolean).join(' ');
+      const sp = el('span', cls, t.slice(i, j)); sp.dataset.o = i;
+      if (set.dcolor && color) sp.style.color = color;
+      if (cm[i] !== rubyCm) { endRuby(); if (cm[i]) { ruby = el('span', 'cm'); box.append(ruby); rubyCm = cm[i]; } }
+      (ruby || box).append(sp);
+      i = j;
+    } else i++;
+    if (s && i >= Math.min(s[1], n) && (i >= to || seg[i] !== si)) {
+      endRuby();
+      if (kd === 'd' && set.quote === 'add') extra('q', '”', set.dcolor ? color : null);
+      if (kd === 't') extra('q tr', ')');
+    }
+  }
+  endRuby();
+  if (colMode) for (const b of $$('.blk', p)) {    // 칸 끝의 빈칸 정리, 빈 칸은 버림
+    const last = [...b.querySelectorAll('[data-o]')].pop();
+    if (last) last.textContent = last.textContent.replace(/\s+$/, '');
+    if (!b.textContent.trim()) b.remove();
+  }
+  return p;
+}
+
+/* HTML 블록: 붙여넣은 HTML 을 그대로 보여 준다. 본문 스타일과 섞이지 않게 따로 가두고(shadow), 스크립트류는 뺀다. */
+const HTML_BASE = 'font: 16px/1.5 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; color: #000; text-align: left; letter-spacing: 0; word-break: normal; display: flow-root;';      // flow-root: 위젯의 바깥 여백까지 높이에 포함
+function cleanHtml(html) {
+  const t = document.createElement('template'); t.innerHTML = html;
+  for (const e of t.content.querySelectorAll('script, iframe, object, embed, link, meta, base, form')) e.remove();
+  for (const e of t.content.querySelectorAll('*')) for (const a of [...e.attributes]) if (/^on/i.test(a.name) || /^\s*javascript:/i.test(a.value)) e.removeAttribute(a.name);
+  return t.content;
+}
+const htmlScale = () => set.size / 16 * set.htmlScale;      // 채팅 화면(글자 16px) 기준으로 만든 위젯을 본문 글자 크기에 맞춰 키운다
+const DECO_VARS = ['bg', 'fg', 'sub', 'alt', 'h1', 'h2', 'h3', 'ul'];
+function buildDeco(html) {                      // 테마의 배경 꾸밈: 장 전체를 덮는 층(글 뒤)에 HTML 을 그대로 놓는다. var(--fg) 같은 테마 색을 쓸 수 있다
+  const host = el('div', 'p-deco'), w = el('div');
+  w.style.cssText = HTML_BASE + 'position: absolute; inset: 0; overflow: hidden;';
+  w.append(cleanHtml(html));
+  host.attachShadow({ mode: 'open' }).append(w);
+  return host;
+}
+function buildHtml(it) {
+  const host = el('div', 'htmlblk'); host.dataset.k = it.key; host._notes = [];
+  const w = el('div'); w.style.cssText = HTML_BASE + `zoom: ${htmlScale()};`;
+  w.append(cleanHtml(it.html));
+  host.attachShadow({ mode: 'open' }).append(w);
+  return host;
+}
+async function paintHtml(ctx, host, X, Y, z, scale, k = htmlScale(), extra = '') {      // SVG 안에 HTML 을 담아 그림으로 바꾼 뒤 캔버스에 올린다
+  const r = host.getBoundingClientRect(), w = r.width / z / k, h = r.height / z / k;
+  const box = document.createElement('div'); box.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+  box.style.cssText = HTML_BASE + `width: ${w}px; margin: 0;` + extra;
+  box.append(cleanHtml(host.shadowRoot.firstChild.innerHTML));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(w * k * scale)}" height="${Math.ceil(h * k * scale)}" viewBox="0 0 ${w} ${h}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(box)}</foreignObject></svg>`;
+  const img = new Image();
+  await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('HTML 블록을 그림으로 바꾸지 못했습니다')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+  ctx.drawImage(img, X(r.left), Y(r.top), w * k, h * k);
+}
+
+/* ───────── 장 나누기 + 화면 그리기 ───────── */
+const stage = $('#stage');
+let pages = [];
+const isAuto = () => set.ratio === 'auto';
+function fixedHeight() { const [a, b] = set.ratio.split(':').map(Number); return Math.round(W * b / a); }
+
+function newPage(first) {
+  const t = curTheme();
+  const wrap = el('div', 'pagewrap'), clip = el('div', 'pageclip'), page = el('div', 'page' + (set.justify ? ' justify' : '') + (isAuto() ? ' auto' : ''));
+  for (const k of ['bg', 'fg', 'sub', 'h1', 'h2', 'h3', 'ul']) page.style.setProperty('--' + k, t[k]);
+  page.style.setProperty('--alt', t.alt || t.sub);
+  page.style.setProperty('--gap', set.gap + 'em');
+  page.style.setProperty('--bold', set.weight >= 600 ? 900 : 700);
+  Object.assign(page.style, {
+    height: isAuto() ? 'auto' : fixedHeight() + 'px', padding: `${set.padY}px ${set.padX}px`, fontFamily: FONTS.find(f => f.id === set.font)?.css || FONTS[0].css,
+    fontSize: set.size + 'px', fontWeight: set.weight, letterSpacing: set.ls + 'em', lineHeight: set.lh,
+  });
+  if (first && state.title.trim()) page.append(el('div', 'p-title', state.title.trim()));
+  const body = el('div', 'p-body' + (set.valign === 'center' ? ' center' : '')), inner = el('div', 'p-inner'), notes = el('div', 'p-notes');
+  body.append(inner); page.append(body, notes);
+  const parts = creditParts().filter(x => x[0]);
+  if (parts.length) { const c = el('div', 'p-credit'); c.style.textAlign = set.creditAlign; for (const [tx, sub] of parts) c.append(el('span', sub ? 'sub' : '', tx)); page.append(c); }
+  if (t.deco?.trim()) page.prepend(buildDeco(t.deco));
+  const bar = el('div', 'pagebar');
+  clip.append(page); wrap.append(clip, bar); stage.append(wrap);
+  if (t.decoSpace > 0) {                         // 꾸밈이 설 자리: 장 맨 아래에서 이 높이만큼은 본문·주석이 내려오지 않는다
+    const credit = page.querySelector('.p-credit'), sp = el('div', 'p-space');
+    sp.style.height = Math.max(0, t.decoSpace - set.padY - (credit?.offsetHeight || 0)) + 'px';
+    notes.after(sp);
+  }
+  const pg = { wrap, clip, page, body, inner, notes, bar };
+  pages.push(pg);
+  return pg;
+}
+
+let colPx = 0, cmShift = 0, cmBottom = 0;
+const measureCtx = document.createElement('canvas').getContext('2d');
+function contentArea() {                        // 지금 폰트에서 글자 상자 높이(글자 크기 대비) — 밑줄과 설명 사이 간격 계산용
+  measureCtx.font = `${set.size}px ${FONTS.find(f => f.id === set.font)?.css || FONTS[0].css}`;
+  const m = measureCtx.measureText('가Hg');
+  return ((m.fontBoundingBoxAscent ?? set.size * 0.9) + (m.fontBoundingBoxDescent ?? set.size * 0.25)) / set.size;
+}
+function layout() {
+  if (!store || $('#app').hidden) return;
+  colPx = set.col * set.size;
+  {                                             // 밑줄 아래 설명: 밑줄과의 거리는 고정, 아랫줄에 닿을 때만 그 줄의 높이를 필요한 만큼 늘린다
+    const s = set.size, lead = (set.lh - contentArea()) * s, gap = 0.19 * s, clear = 0.12 * s, ch = 0.5 * s * 1.3;
+    const over = -lead / 2 + gap + ch;          // 설명이 그 줄 아래로 삐져나오는 양
+    const grow = Math.max(0, over - (lead / 2 - clear));
+    cmShift = -lead / 2 + gap; cmBottom = grow - over;
+  }
+  layoutPass();
+  const need = Math.max(0, ...$$('.lb.col', stage).map(e => e.offsetWidth)) + set.size * 0.9;     // 이름이 칸보다 길면 칸을 늘려 다시 놓는다
+  if (need > colPx + 0.5 && $('.lb.col', stage)) { colPx = need; layoutPass(); }
+}
+function layoutPass() {
+  const keepScroll = stage.scrollTop;
+  stage.textContent = ''; pages = [];
+  const add = (pg, p) => {
+    if (pg.inner.children.length) p.style.marginTop = p.firstElementChild?.classList.contains('tr') ? '.2em' : set.gap + 'em';
+    pg.inner.append(p);
+    p._n = p._notes.map(f => { const d = el('div', '', `${f.n}) ${f.text}`); pg.notes.append(d); return d; });
+  };
+  const drop = p => { p.remove(); p._n.forEach(d => d.remove()); };
+  const fits = pg => isAuto() || pg.inner.offsetHeight <= pg.body.clientHeight + 0.5;
+  const queue = parse().map(it => it.br ? it : it.html ? { it, html: true } : { it, from: 0, to: it.text.length });
+  let pg = newPage(true);
+  while (queue.length) {
+    const u = queue.shift();
+    if (u.br) { if (pg.inner.children.length) pg = newPage(); continue; }
+    if (u.html) {                                // HTML 블록은 나누지 않는다: 안 들어가면 통째로 다음 장
+      const h = buildHtml(u.it); add(pg, h);
+      if (!fits(pg) && pg.inner.children.length > 1) { drop(h); pg = newPage(); add(pg, buildHtml(u.it)); }
+      continue;
+    }
+    const p = buildPara(u.it, u.from, u.to);
+    add(pg, p);
+    if (fits(pg)) continue;
+    const used = pg.inner.children.length > 1;
+    const tooBig = p.offsetHeight > pg.body.clientHeight + pg.notes.offsetHeight + (pg.page.querySelector('.p-title')?.offsetHeight || 0);
+    drop(p);
+    if (used && !tooBig) { pg = newPage(); queue.unshift(u); continue; }            // 문단은 통째로 다음 장으로
+    // 한 문단이 한 장보다 길 때만 문장 경계에서 나눈다 (앞 장에 남은 자리부터 채움)
+    const cuts = sentenceCuts(u.it).filter(c => c > u.from && c < u.to);
+    let best = null;
+    for (const c of cuts) {
+      const q = buildPara(u.it, u.from, c); add(pg, q);
+      const ok = fits(pg); drop(q);
+      if (!ok) break;
+      best = c;
+    }
+    if (best == null) {
+      if (used) { pg = newPage(); queue.unshift(u); continue; }
+      best = cuts[0] ?? u.to;                          // 한 문장이 한 장보다 길면 그대로 둔다(아래가 잘림)
+    }
+    add(pg, buildPara(u.it, u.from, best));
+    if (best < u.to) { queue.unshift({ it: u.it, from: best, to: u.to }); pg = newPage(); }
+  }
+  pages.forEach((g, i) => {
+    g.bar.append(el('span', '', `${i + 1} / ${pages.length}`));
+    const c = el('button', 'btn', '복사'), s = el('button', 'btn', '저장');
+    c.onclick = () => copyPage(i); s.onclick = () => savePages([i]);
+    g.bar.append(c, s);
+  });
+  zoom();
+  stage.scrollTop = keepScroll;
+  document.body.dataset.pages = pages.length;
+}
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+let viewZoom = +localStorage.getItem('qt.zoom') || 1;
+$('#zoombar').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = +b.dataset.z, i = ZOOMS.reduce((best, v, k) => Math.abs(v - viewZoom) < Math.abs(ZOOMS[best] - viewZoom) ? k : best, 0);
+  viewZoom = d ? ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + d))] : 1;
+  localStorage.setItem('qt.zoom', viewZoom); zoom();
+});
+function zoom() {
+  const cs = getComputedStyle(stage), avail = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const z = Math.min(1, avail / W) * viewZoom;      // 화면 폭에 맞춘 크기 × 사용자가 고른 배율
+  stage.classList.toggle('wide', W * z > avail + 1);
+  $('#zoomVal').textContent = Math.round(viewZoom * 100) + '%';
+  $('#zoombar').style.bottom = innerHeight - stage.getBoundingClientRect().bottom + 12 + 'px';      // 미리보기 영역의 오른쪽 아래(모바일은 설정 서랍 바로 위)
+  for (const g of pages) {
+    g.wrap.style.width = W * z + 'px'; g.clip.style.height = g.page.offsetHeight * z + 'px';
+    g.page.style.transform = `scale(${z})`;
+  }
+}
+const relayout = debounce(layout, 120);
+window.addEventListener('resize', debounce(zoom, 80));
+document.fonts?.addEventListener?.('loadingdone', relayout);
+
+/* ───────── 이미지로 그리기 ─────────
+   화면에 놓인 글자 위치를 그대로 읽어 캔버스에 옮긴다. 외부 변환 라이브러리 없이도 폰트·자간·줄바꿈이 화면과 같다. */
+const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('ko', { granularity: 'grapheme' }) : null;
+const graphemes = s => seg ? [...seg.segment(s)].map(g => [g.index, g.segment]) : [...s].reduce((a, ch) => (a.push([a.length ? a[a.length - 1][0] + a[a.length - 1][1].length : 0, ch]), a), []);
+
+async function paint(pg, scale) {
+  await document.fonts.ready;
+  const page = pg.page, pr = page.getBoundingClientRect(), z = pr.width / W, H = page.offsetHeight;
+  const cv = document.createElement('canvas'); cv.width = W * scale; cv.height = H * scale;
+  const ctx = cv.getContext('2d'); ctx.scale(scale, scale);
+  const X = v => (v - pr.left) / z, Y = v => (v - pr.top) / z;
+  ctx.fillStyle = getComputedStyle(page).backgroundColor; ctx.fillRect(0, 0, W, H);
+  const deco = $('.p-deco', page);
+  if (deco) { const cs = getComputedStyle(page); await paintHtml(ctx, deco, X, Y, z, scale, 1, `height: ${H}px; position: relative; overflow: hidden;` + DECO_VARS.map(v => `--${v}: ${cs.getPropertyValue('--' + v).trim()};`).join('')); }
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+  const rr = (x, y, w, h, l, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, [l, r, r, l]); else ctx.rect(x, y, w, h); ctx.fill(); };
+  for (const pass of ['h', 'u']) for (const e of $$(pass === 'h' ? '.h1,.h2,.h3' : '.ul', page)) {      // 형광펜을 먼저, 밑줄을 그 위에
+    const cs = getComputedStyle(e), c = e.classList, fs = parseFloat(cs.fontSize);
+    const rects = [...e.getClientRects()];
+    rects.forEach((r, n) => {                    // 줄이 바뀌어 이어지는 쪽은 각지게, 실제 시작·끝만 둥글게
+      const x = X(r.left), w = r.width / z, h = r.height / z, first = n === 0, last = n === rects.length - 1;
+      if (pass === 'h') { ctx.fillStyle = cs.backgroundColor; rr(x, Y(r.top), w, h, first && c.contains('hs') ? parseFloat(cs.borderTopLeftRadius) : 0, last && c.contains('he') ? parseFloat(cs.borderTopRightRadius) : 0); }
+      else { const t = fs * 0.1; ctx.fillStyle = cs.getPropertyValue('--ul').trim(); rr(x, Y(r.bottom) - t, w, t, first && c.contains('us') ? t / 2 : 0, last && c.contains('ue') ? t / 2 : 0); }
+    });
+  }
+  const metrics = new Map(), range = document.createRange(), walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+  ctx.textBaseline = 'alphabetic';
+  for (let node; (node = walker.nextNode());) {
+    const cs = getComputedStyle(node.parentElement);
+    const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    ctx.font = font; ctx.fillStyle = cs.color;
+    if (!metrics.has(font)) { const m = ctx.measureText('가Hg'); metrics.set(font, [m.fontBoundingBoxAscent ?? parseFloat(cs.fontSize) * 0.88, m.fontBoundingBoxDescent ?? parseFloat(cs.fontSize) * 0.22]); }
+    const [asc, desc] = metrics.get(font);
+    for (const [idx, g] of graphemes(node.data)) {
+      if (!g.trim()) continue;
+      range.setStart(node, idx); range.setEnd(node, idx + g.length);
+      const r = range.getClientRects()[0];
+      if (!r || !r.width) continue;
+      const h = r.height / z;
+      ctx.fillText(g, X(r.left), Y(r.top) + (h - (asc + desc)) / 2 + asc);
+    }
+  }
+  for (const host of $$('.htmlblk', page)) await paintHtml(ctx, host, X, Y, z, scale);
+  ctx.restore();
+  return cv;
+}
+const toBlob = cv => new Promise(res => cv.toBlob(res, 'image/png'));
+const outMsg = (m, err) => { const e = $('#outMsg'); e.textContent = m; e.classList.toggle('err', !!err); };
+
+async function pageFiles(idx) {
+  const files = [];
+  for (const i of idx) files.push(new File([await toBlob(await paint(pages[i], +set.scale))], `quote-${String(i + 1).padStart(2, '0')}.png`, { type: 'image/png' }));
+  return files;
+}
+async function savePages(idx) {
+  for (const f of await pageFiles(idx)) {
+    const a = el('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    await new Promise(r => setTimeout(r, 250));
+  }
+  outMsg(`${idx.length}장 저장했습니다.`);
+}
+async function copyPage(i) {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': paint(pages[i], +set.scale).then(toBlob) })]);
+    outMsg(`${i + 1}번 장을 복사했습니다.`);
+  } catch (e) { outMsg('복사를 지원하지 않는 브라우저입니다. 저장을 이용해 주세요.', true); }
+}
+async function shareAll() {
+  try {
+    const files = await pageFiles(pages.map((_, i) => i));
+    if (!navigator.canShare?.({ files })) return outMsg('이 브라우저에서는 공유할 수 없습니다. 저장을 이용해 주세요.', true);
+    await navigator.share({ files });
+  } catch (e) { if (e.name !== 'AbortError') outMsg('공유하지 못했습니다: ' + e.message, true); }
+}
+
+/* ───────── 선택 → 형광펜·밑줄·화자 ───────── */
+const selbar = $('#selbar');
+function selRanges() {
+  const sel = getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) return null;
+  const r = sel.getRangeAt(0), out = new Map();
+  if (!stage.contains(r.commonAncestorContainer)) return null;
+  for (const sp of $$('.page [data-o]', stage)) {
+    if (!r.intersectsNode(sp)) continue;
+    const tn = sp.firstChild, o = +sp.dataset.o;
+    let a = 0, b = tn.length;
+    if (r.startContainer === tn) a = r.startOffset;
+    if (r.endContainer === tn) b = r.endOffset;
+    if (b <= a) continue;
+    const k = sp.closest('[data-k]').dataset.k, cur = out.get(k);
+    out.set(k, cur ? [Math.min(cur[0], o + a), Math.max(cur[1], o + b)] : [o + a, o + b]);
+  }
+  return out.size ? { ranges: out, rect: r.getBoundingClientRect() } : null;
+}
+const cut = (list, a, b, match = () => true) => list.flatMap(r => {
+  if (!match(r) || r[1] <= a || r[0] >= b) return [r];
+  const out = [];
+  if (r[0] < a) out.push([r[0], a, ...r.slice(2)]);
+  if (r[1] > b) out.push([b, r[1], ...r.slice(2)]);
+  return out;
+});
+function joinMarks(marks, t) {
+  const out = marks.filter(r => r[2] === 'c');
+  for (const ty of ['h1', 'h2', 'h3', 'u', 'b']) {
+    let cur = null;
+    for (const r of marks.filter(x => x[2] === ty).sort((x, y) => x[0] - y[0])) {
+      if (cur && (r[0] <= cur[1] || /^[\s*"“”'‘’「」『』()（）.,!?…~·:;\-—–]*$/.test(t.slice(cur[1], r[0])))) cur[1] = Math.max(cur[1], r[1]);
+      else out.push(cur = [r[0], r[1], ty]);
+    }
+  }
+  return out;
+}
+function applyMark(act, ranges, note = null) {
+  const s = ranges ? { ranges } : selRanges(); if (!s) return;
+  const text = Object.fromEntries(parse().filter(i => i.text != null).map(i => [i.key, i.text]));
+  for (let [k, [a, b]] of s.ranges) {
+    const an = state.ann[k] ||= {}; an.marks ||= []; an.segs ||= [];
+    const isU = r => r[2] === (act === 'b' ? 'b' : 'u'), isH = r => /^h\d$/.test(r[2]);
+    if (/^h\d$/.test(act)) {
+      const same = ranges && pen && an.marks.some(r => r[2] === act && r[0] <= a && r[1] >= b);      // 칠한 단어를 같은 펜으로 다시 누르면 지운다
+      an.marks = cut(an.marks, a, b, isH);
+      if (!same) an.marks.push([a, b, act]);
+    }
+    else if (act === 'u' || act === 'b') {
+      const covered = an.marks.some(r => isU(r) && r[0] <= a && r[1] >= b);
+      an.marks = cut(an.marks, a, b, isU);
+      if (!covered) an.marks.push([a, b, act]);
+    } else if (act === 'c') {
+      if (!note?.trim()) return;
+      an.marks = [...cut(an.marks, a, b, r => r[2] === 'c' || r[2] === 'u'), [a, b, 'c', note.trim()]];
+    } else if (act === 'clear') an.marks = cut(an.marks, a, b);
+    else {
+      const t = text[k] || '';
+      while (a < b && /\s/.test(t[a])) a++;
+      while (b > a && /\s/.test(t[b - 1])) b--;
+      an.segs = cut(an.segs, a, b);
+      if (act !== 'narr' && b > a) an.segs.push([a, b, act === 't' || act === 'x' ? act : +act]);
+    }
+    an.marks = joinMarks(an.marks, text[k] || '');
+  }
+  getSelection().removeAllRanges();
+  selbar.hidden = true;
+  layout(); saveState();
+}
+function showSelbar() {
+  const s = pen ? null : selRanges();
+  if (!s) { selbar.hidden = true; return; }
+  const t = curTheme(), chars = curPair()?.chars || [];
+  selbar.innerHTML = [1, 2, 3].map(n => `<button data-a="h${n}" title="형광펜 ${n}"><i style="background:${esc(t['h' + n])}"></i></button>`).join('')
+    + `<button data-a="u"><u>밑줄</u></button><button data-a="b"><b>굵게</b></button><button data-a="c">설명</button><button data-a="clear">지우기</button><span class="sep"></span>`
+    + chars.map((c, i) => `<button data-a="${i + 1}"><i style="background:${esc(charColor(i + 1))}"></i>${esc(c.name)}</button>`).join('')
+    + `<button data-a="0">대사</button><button data-a="t">번역</button><button data-a="narr">지문</button><button data-a="x">숨김</button>`;
+  selbar.hidden = false;
+  const bw = selbar.offsetWidth, bh = selbar.offsetHeight;
+  if (matchMedia('(max-width: 820px)').matches) {       // 모바일: 기본 선택 메뉴와 겹치지 않게 설정 서랍 바로 위에 고정
+    selbar.style.left = Math.max(8, (innerWidth - bw) / 2) + 'px';
+    selbar.style.top = $('.side').getBoundingClientRect().top - bh - 8 + 'px';
+  } else {
+    selbar.style.left = Math.min(innerWidth - bw - 8, Math.max(8, s.rect.left + s.rect.width / 2 - bw / 2)) + 'px';
+    selbar.style.top = (s.rect.top - bh - 10 > 4 ? s.rect.top - bh - 10 : s.rect.bottom + 10) + 'px';
+  }
+}
+document.addEventListener('selectionchange', debounce(showSelbar, 180));
+
+/* 이름 라벨을 누르면 다른 인물로 바꾸거나 이름을 직접 입력한다 */
+const namemenu = $('#namemenu');
+stage.addEventListener('click', e => {
+  const lb = e.target.closest('.lb[data-seg]'); if (!lb) return;
+  e.stopPropagation();
+  const k = lb.closest('[data-k]').dataset.k, start = +lb.dataset.seg, chars = curPair()?.chars || [];
+  namemenu.innerHTML = chars.map((c, i) => `<button data-n="${i + 1}"><i style="background:${esc(charColor(i + 1))}"></i>${esc(c.name)}</button>`).join('') + `<button data-n="custom">직접 입력</button>`;
+  namemenu.hidden = false;
+  const r = lb.getBoundingClientRect();
+  namemenu.style.left = Math.min(innerWidth - namemenu.offsetWidth - 8, Math.max(8, r.left)) + 'px';
+  namemenu.style.top = (r.bottom + 6 + namemenu.offsetHeight < innerHeight ? r.bottom + 6 : r.top - namemenu.offsetHeight - 6) + 'px';
+  namemenu.onclick = ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const g = (state.ann[k]?.segs || []).find(x => x[0] === start); namemenu.hidden = true;
+    if (!g) return;
+    if (b.dataset.n === 'custom') {
+      return ask('화자 이름', lb.textContent).then(name => { if (name) { g[2] = 0; g[3] = name; layout(); saveState(); } });
+    }
+    g[2] = +b.dataset.n; g.length = 3;
+    layout(); saveState();
+  };
+});
+stage.addEventListener('click', e => {         // 밑줄·형광펜이 있는 글자를 누르면 지우기(설명은 수정도)
+  const sp = e.target.closest('.page [data-o]');
+  if (pen || !sp || !/\b(ul|h\d|b)\b/.test(sp.className) || !getSelection().isCollapsed) return;
+  e.stopPropagation();
+  const k = sp.closest('[data-k]').dataset.k, o = +sp.dataset.o, an = state.ann[k];
+  const hits = (an?.marks || []).filter(r => r[0] <= o && r[1] > o); if (!hits.length) return;
+  const label = r => r[2] === 'u' ? '밑줄' : r[2] === 'b' ? '굵게' : r[2] === 'c' ? '밑줄·설명' : '형광펜';
+  namemenu.innerHTML = hits.map((r, i) => (r[2] === 'c' ? `<button data-e="${i}">설명 수정</button>` : '') + `<button data-d="${i}">${label(r)} 삭제</button>`).join('');
+  namemenu.hidden = false;
+  const r = sp.getBoundingClientRect();
+  namemenu.style.left = Math.min(innerWidth - namemenu.offsetWidth - 8, Math.max(8, e.clientX - namemenu.offsetWidth / 2)) + 'px';
+  namemenu.style.top = (r.top - namemenu.offsetHeight - 8 > 4 ? r.top - namemenu.offsetHeight - 8 : r.bottom + 8) + 'px';
+  namemenu.onclick = ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    namemenu.hidden = true;
+    if (b.dataset.e) { const m = hits[+b.dataset.e]; return ask('밑줄 아래에 넣을 설명', m[3]).then(v => { if (v) { m[3] = v; layout(); saveState(); } }); }
+    an.marks = an.marks.filter(x => x !== hits[+b.dataset.d]);
+    layout(); saveState();
+  };
+});
+document.addEventListener('click', e => { if (!e.target.closest('#namemenu')) namemenu.hidden = true; });
+
+/* 펜 모드: 위쪽 펜 버튼을 켜 두면 글자를 선택하는 즉시 칠해진다 (다시 누르면 꺼짐) */
+const penbar = $('#penbar');
+const PEN_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+const ICON = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const LOCK_ICON = ICON('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>');
+const UNLOCK_ICON = ICON('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>');
+const UL_ICON = ICON('<path d="M7 4v7a5 5 0 0 0 10 0V4"/><path d="M5 20h14"/>');
+const BOLD_ICON = ICON('<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7z"/><path d="M7 12h7a3.5 3.5 0 0 1 0 7H7z"/>');
+const ERASE_ICON = ICON('<path d="M20 20H9l-5-5a2 2 0 0 1 0-2.8l8.4-8.4a2 2 0 0 1 2.8 0l5 5a2 2 0 0 1 0 2.8L13 19"/><path d="M8.5 9.5l6 6"/>');
+$('#undo').onclick = () => travel(-1); $('#redo').onclick = () => travel(1);
+let pen = null, pointerDown = false, penFolded = !!localStorage.getItem('qt.penFold');
+function renderPenbar() {
+  const t = curTheme();
+  penbar.innerHTML = [1, 2, 3].map(n => `<button data-p="h${n}" title="형광펜 ${n}"><i style="background:${esc(t['h' + n])}"></i></button>`).join('')
+    + `<button data-p="u" title="밑줄">${UL_ICON}</button><button data-p="b" title="굵게">${BOLD_ICON}</button><button data-p="clear" title="지우개">${ERASE_ICON}</button>`;
+  penbar.insertAdjacentHTML('beforeend', `<span class="sep"></span><button id="penFold" title="${penFolded ? '펜 펼치기' : '펜 접기'}">${PEN_ICON}</button>`);
+  penbar.classList.toggle('folded', penFolded);
+  $('#penFold').onclick = () => { penFolded = !penFolded; localStorage.setItem('qt.penFold', penFolded ? '1' : ''); if (penFolded) pen = null; renderPenbar(); };
+  for (const b of $$('button[data-p]', penbar)) b.classList.toggle('on', b.dataset.p === pen);
+  $('#topbar').hidden = false; $('#zoombar').hidden = false;
+  document.body.dataset.pen = pen || '';
+}
+penbar.addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if (!b) return; pen = pen === b.dataset.p ? null : b.dataset.p; renderPenbar(); });
+function wordAt(x, y) {                        // 화면 좌표 → 그 자리 단어의 [문단 키, 시작, 끝]
+  const c = document.caretPositionFromPoint?.(x, y), r = c ? null : document.caretRangeFromPoint?.(x, y);
+  const node = c ? c.offsetNode : r?.startContainer, off = c ? c.offset : r?.startOffset;
+  const sp = node?.nodeType === 3 ? node.parentElement?.closest('.page [data-o]') : null;
+  if (!sp) return null;
+  const k = sp.closest('[data-k]').dataset.k, it = parse().find(i => i.key === k); if (!it) return null;
+  const t = it.text, stop = ch => ch == null || /\s/.test(ch) || ch === '*';
+  let a = +sp.dataset.o + Math.min(off, node.length - 1), b = a;
+  if (stop(t[a])) return null;
+  while (a > 0 && !stop(t[a - 1])) a--;
+  while (b < t.length && !stop(t[b])) b++;
+  const edge = /["“”'‘’「」『』()（）.,!?…~]/;
+  while (a < b && edge.test(t[a])) a++;
+  while (b > a && edge.test(t[b - 1])) b--;
+  return b > a ? new Map([[k, [a, b]]]) : null;
+}
+stage.addEventListener('click', e => {         // 펜을 켠 채 끌지 않고 누르기만 하면 그 단어에 적용
+  if (!pen || !getSelection().isCollapsed) return;
+  const w = wordAt(e.clientX, e.clientY); if (w) applyMark(pen, w);
+});
+const penApply = () => { if (pen && !pointerDown && selRanges()) applyMark(pen); };
+const penLater = debounce(penApply, matchMedia('(pointer: coarse)').matches ? 700 : 120);   // 터치는 선택 손잡이를 끌 시간을 준다
+document.addEventListener('pointerdown', e => { if (stage.contains(e.target)) pointerDown = true; });
+document.addEventListener('pointerup', () => { pointerDown = false; penLater(); });
+document.addEventListener('pointercancel', () => { pointerDown = false; });
+document.addEventListener('selectionchange', penLater);
+selbar.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  e.preventDefault();
+  if (b.dataset.a !== 'c') return applyMark(b.dataset.a);
+  const s = selRanges(); if (!s) return;        // 입력 창이 뜨면 선택이 풀리므로 범위를 먼저 잡아 둔다
+  selbar.hidden = true;
+  ask('밑줄 아래에 넣을 설명').then(note => { if (note) applyMark('c', s.ranges, note); });
+});
+
+/* ───────── AI 화자 분리 ───────── */
+async function runAI() {
+  const items = parse().filter(i => i.text != null), msg = $('#aiMsg'), btn = $('#ai');
+  if (!items.length) return;
+  btn.disabled = true; msg.classList.remove('err'); msg.textContent = 'AI가 읽는 중입니다…';
+  try {
+    const chars = (curPair()?.chars || []).map(c => ({ name: c.name, aliases: c.aliases, desc: c.desc, user: c.user }));
+    const clean = items.map(it => { const map = []; for (let k = 0; k < it.text.length; k++) if (!it.notes.some(f => k >= f.a && k < f.b)) map.push(k); return { map, text: map.map(k => it.text[k]).join('') }; });
+    const { results } = await api('split', 'POST', { paragraphs: clean.map(c => c.text), chars });
+    let fail = 0;
+    results.forEach((r, i) => {
+      if (!r) return fail++;
+      const m = clean[i].map;
+      (state.ann[items[i].key] ||= {}).segs = r.filter(g => g[1] > g[0] && g[1] <= m.length).map(g => [m[g[0]], m[g[1] - 1] + 1, g[2]]);
+    });
+    msg.textContent = `${items.length}문단 중 ${items.length - fail}문단을 표시했습니다.` + (fail ? ` ${fail}문단은 원문과 달라져서 건너뛰었습니다.` : '');
+    layout(); saveState();
+  } catch (e) { msg.classList.add('err'); msg.textContent = e.message; }
+  btn.disabled = false;
+}
+
+/* ───────── 설정 화면 ───────── */
+function fmt(k, v) { return k === 'weight' ? String(v) : k === 'htmlScale' ? Math.round(v * 100) + '%' : k === 'size' || k === 'padX' || k === 'padY' ? v + 'px' : k === 'ls' || k === 'gap' || k === 'col' || k === 'cmLs' ? (+v).toFixed(2) + 'em' : (+v).toFixed(2); }
+const UNIT = { size: 'px', padX: 'px', padY: 'px', ls: 'em', gap: 'em', col: 'em', cmLs: 'em', htmlScale: '배' };
+let locked = !!localStorage.getItem('qt.lock');
+function setupNumbers() {                      // 슬라이더마다 숫자 입력 칸을 붙이고, 슬라이더가 있는 탭에는 잠금 버튼을 둔다
+  for (const e of $$('input[type=range][data-set]')) {
+    const k = e.dataset.set, num = el('input', 'num'), box = el('span', 'numbox');
+    Object.assign(num, { type: 'number', min: e.min, max: e.max, step: e.step, inputMode: 'decimal' });
+    box.append(num, UNIT[k] || '');
+    e.closest('.f').querySelector('output').replaceWith(box);
+    e._num = num;
+    const apply = clamp => {
+      let v = parseFloat(num.value); if (Number.isNaN(v)) return;
+      if (clamp) { v = Math.min(+e.max, Math.max(+e.min, v)); num.value = v; }
+      else if (v < +e.min || v > +e.max) return;          // 치는 도중의 값은 범위 안일 때만 반영
+      set[k] = v; e.value = v; relayout(); saveState();
+    };
+    num.addEventListener('input', () => apply(false));
+    num.addEventListener('change', () => apply(true));
+  }
+  for (const p of $$('.panel')) if ($('input[type=range]', p)) {
+    const b = el('button', 'btn lock'); b.type = 'button';
+    b.onclick = () => { locked = !locked; localStorage.setItem('qt.lock', locked ? '1' : ''); syncControls(); };
+    p.prepend(b);
+  }
+}
+function syncControls() {
+  for (const b of $$('.btn.lock')) { b.innerHTML = locked ? LOCK_ICON : UNLOCK_ICON; b.title = locked ? '잠김 — 눌러서 풀기' : '수치·체크박스 잠그기'; b.classList.toggle('on', locked); }
+  for (const e of $$('[data-set]')) {
+    const k = e.dataset.set;
+    if (e.type === 'checkbox') e.checked = !!set[k]; else e.value = set[k];
+    if (e._num && document.activeElement !== e._num) e._num.value = set[k];
+    if (e.type === 'range') e.disabled = e._num.disabled = locked;
+    if (e.type === 'checkbox') e.disabled = locked;
+  }
+  for (const g of $$('[data-seg]')) for (const b of $$('button', g)) b.classList.toggle('on', b.dataset.v === String(set[g.dataset.seg]));
+  $('#title').value = state.title; $('#text').value = state.text; $('#credit').value = state.credit;
+  $('#colRow').hidden = set.labelMode !== 'col';
+  syncCredit();
+}
+function syncCredit() {
+  const c = state.cr;
+  $('#crType').value = c.type;
+  for (const [id, k, types] of [['crName', 'name', ['maker', 'char', 'pair', 'au']], ['crName2', 'name2', ['pair']], ['crMaker', 'maker', ['maker']], ['crAu', 'au', ['au']]]) { $('#' + id).value = c[k]; $('#' + id).hidden = !types.includes(c.type); }
+  $('#credit').hidden = c.type !== 'custom';
+}
+function renderPairTheme() {
+  const p = curPair(); state.pairId = p.id;
+  $('#pair').innerHTML = store.pairs.map(x => `<option value="${esc(x.id)}"${x.id === p.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  const t = curTheme(); state.themeId = t.id;
+  $('#themes').innerHTML = themesFor(p).map(x => `<button class="chip${x.id === t.id ? ' on' : ''}" data-id="${esc(x.id)}"><i style="background:${esc(x.bg)}"></i>${esc(x.name)}${x.pair ? ' <small>전용</small>' : ''}</button>`).join('');
+}
+function refresh() { renderPairTheme(); renderPenbar(); syncCredit(); layout(); saveState(); }
+
+function bind() {
+  setupNumbers();
+  $('#font').innerHTML = FONTS.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
+  $('#tabs').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $$('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+    $$('.panel').forEach(x => x.classList.toggle('on', x.dataset.panel === b.dataset.tab));
+    zoom();
+  };
+  for (const e of $$('[data-set]')) e.addEventListener('input', () => {
+    const k = e.dataset.set;
+    set[k] = e.type === 'checkbox' ? e.checked : e.type === 'range' ? +e.value : e.value;
+    syncControls(); relayout(); saveState();
+  });
+  for (const g of $$('[data-seg]')) g.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    set[g.dataset.seg] = b.dataset.v; syncControls(); layout(); saveState();
+  };
+  for (const k of ['title', 'text', 'credit']) $('#' + k).addEventListener('input', e => { state[k] = e.target.value; relayout(); saveState(); });
+  $('#crType').onchange = e => { state.cr.type = e.target.value; syncCredit(); layout(); saveState(); };
+  for (const [id, k] of [['crName', 'name'], ['crName2', 'name2'], ['crMaker', 'maker'], ['crAu', 'au']]) $('#' + id).oninput = e => { state.cr[k] = e.target.value; relayout(); saveState(); };
+  $('#typeReset').onclick = () => { applyThemeType(true); syncControls(); layout(); saveState(); };
+  $('#paste').onclick = async () => {
+    try { const t = await navigator.clipboard.readText(); if (t) { state.text = t; syncControls(); layout(); saveState(); } }
+    catch { $('#aiMsg').textContent = '클립보드를 읽을 수 없습니다. 본문 칸에 직접 붙여넣어 주세요.'; }
+  };
+  $('#ai').onclick = runAI;
+  $('#clearAnn').onclick = () => { state.ann = {}; layout(); saveState(); };
+  $('#pair').onchange = e => { state.pairId = e.target.value; state.themeId = ''; applyThemeType(); syncControls(); refresh(); };
+  $('#themes').onclick = e => { const b = e.target.closest('.chip'); if (b) { state.themeId = b.dataset.id; applyThemeType(); syncControls(); refresh(); } };
+  $('#pairEdit').onclick = () => editPair(curPair());
+  $('#pairNew').onclick = () => editPair(null);
+  $('#themeEdit').onclick = () => editTheme(curTheme());
+  $('#themeNew').onclick = () => editTheme(null);
+  $('#saveAll').onclick = () => savePages(pages.map((_, i) => i));
+  $('#shareAll').onclick = shareAll;
+  $('#logout').onclick = () => { localStorage.removeItem('qt.token'); location.reload(); };
+}
+
+/* ───────── 페어·테마 편집 창 ───────── */
+const dlg = $('#dlg'), dlgBody = $('#dlgBody');
+function openDlg(html, onClick) {
+  dlgBody.innerHTML = html;
+  dlgBody.onclick = e => { const b = e.target.closest('button[data-act]'); if (b) { e.preventDefault(); onClick(b.dataset.act, b); } };
+  dlg.showModal();
+}
+function ask(title, value = '') {
+  return new Promise(res => {
+    let done = false; const finish = v => { if (done) return; done = true; dlg.close(); res(v); };
+    openDlg(`<h2>${esc(title)}</h2><input type="text" name="ask" value="${esc(value)}" autocomplete="off">
+      <div class="foot"><button class="btn" data-act="cancel">취소</button><button class="btn primary" data-act="ok">확인</button></div>`,
+    act => finish(act === 'ok' ? $('[name=ask]', dlgBody).value.trim() || null : null));
+    const inp = $('[name=ask]', dlgBody);
+    inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); finish(inp.value.trim() || null); } };
+    dlg.addEventListener('close', () => finish(null), { once: true });
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  });
+}
+function sure(b, text) {                       // 삭제 버튼: 한 번 누르면 문구가 바뀌고, 한 번 더 눌러야 실행
+  if (b.dataset.sure) return true;
+  b.dataset.sure = '1'; b.textContent = text; return false;
+}
+/* 새 페어의 기본 전용 테마: 형광펜 색을 인물 색에서 뽑는다 (1 = 첫 인물, 2 = 둘째 인물, 3 = 두 색의 중간 색상) */
+function hexToHsl(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, d / (1 - Math.abs(2 * l - 1)), l];
+}
+function hslToHex(h, s, l) {
+  const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+  return '#' + f(0) + f(8) + f(4);
+}
+function pairThemes(pair) {
+  const mk = (dark) => {
+    const base = store.themes.find(t => !t.pair && !!t.dark === dark) || SEED().themes[dark ? 1 : 0];
+    const hs = pair.chars.slice(0, 2).map(c => hexToHsl(dark ? c.dark : c.light));
+    if (!hs.length) hs.push([220, 0.6, 0.5]);
+    if (hs.length < 2) hs.push([(hs[0][0] + 40) % 360, hs[0][1], hs[0][2]]);
+    let d = hs[1][0] - hs[0][0]; if (d > 180) d -= 360; if (d < -180) d += 360;
+    const mid = Math.abs(d) < 25 ? (hs[0][0] + 180) % 360 : (hs[0][0] + d / 2 + 360) % 360;      // 두 색이 비슷하면 반대쪽 색상으로
+    const tint = (h, sat) => dark ? hslToHex(h, Math.min(0.5, Math.max(0.25, sat * 0.6)), 0.27) : hslToHex(h, Math.min(0.9, Math.max(0.45, sat)), 0.87);
+    return { ...base, id: uid(), name: dark ? '다크' : '라이트', pair: pair.id, dark, labels: {}, type: themeType(base),
+      h1: tint(hs[0][0], hs[0][1]), h2: tint(hs[1][0], hs[1][1]), h3: tint(mid, (hs[0][1] + hs[1][1]) / 2) };
+  };
+  return [mk(false), mk(true)];
+}
+const charForm = c => `<div class="char" data-id="${esc(c.id)}">
+  <label class="f"><span>이름</span><input type="text" name="name" value="${esc(c.name)}"></label>
+  <label class="f"><span>지칭 표현 (쉼표로 구분)</span><input type="text" name="aliases" value="${esc(c.aliases)}"></label>
+  <label class="f"><span>설명 (말투·특징 — AI 화자 분리에 쓰임)</span><textarea name="desc" rows="2">${esc(c.desc)}</textarea></label>
+  <div class="colors"><label>밝은 배경용 색<input type="color" name="light" value="${esc(c.light)}"></label><label>어두운 배경용 색<input type="color" name="dark" value="${esc(c.dark)}"></label></div>
+  <div class="row"><label class="ck"><input type="checkbox" name="user"${c.user ? ' checked' : ''}> 유저 캐릭터</label><button class="btn danger" data-act="delChar" style="margin-left:auto">인물 삭제</button></div>
+</div>`;
+function editPair(pair) {
+  const isNew = !pair;
+  const p = pair || { id: uid(), name: '', chars: [{ id: uid(), name: '', aliases: '', desc: '', user: false, light: '#2f5fd0', dark: '#8fb4ff' }, { id: uid(), name: '', aliases: '', desc: '', user: true, light: '#b8457a', dark: '#f2a3c4' }] };
+  openDlg(`<h2>${isNew ? '새 페어' : '페어 편집'}</h2>
+    <label class="f"><span>페어 이름</span><input type="text" name="pname" value="${esc(p.name)}"></label>
+    <div id="chars" style="display:grid;gap:10px">${p.chars.map(charForm).join('')}</div>
+    <button class="btn" data-act="addChar">인물 추가</button>
+    <div class="foot">${isNew ? '' : '<button class="btn danger" data-act="del">페어 삭제</button>'}<button class="btn" data-act="cancel">취소</button><button class="btn primary" data-act="save">저장</button></div>`,
+  (act, b) => {
+    if (act === 'cancel') return dlg.close();
+    if (act === 'addChar') return $('#chars').insertAdjacentHTML('beforeend', charForm({ id: uid(), name: '', aliases: '', desc: '', user: false, light: '#2f5fd0', dark: '#8fb4ff' }));
+    if (act === 'delChar') return b.closest('.char').remove();
+    if (act === 'del') {
+      if (!sure(b, '전용 테마까지 삭제 — 한 번 더 누르기')) return;
+      store.pairs = store.pairs.filter(x => x.id !== p.id); store.themes = store.themes.filter(t => t.pair !== p.id);
+    } else {
+      p.name = $('[name=pname]', dlgBody).value.trim() || '이름 없음';
+      p.chars = $$('.char', dlgBody).map(c => ({ id: c.dataset.id, name: $('[name=name]', c).value.trim(), aliases: $('[name=aliases]', c).value.trim(), desc: $('[name=desc]', c).value.trim(), user: $('[name=user]', c).checked, light: $('[name=light]', c).value, dark: $('[name=dark]', c).value }));
+      if (isNew) { store.pairs.push(p); const made = pairThemes(p); store.themes.push(...made); state.themeId = made[0].id; }
+      state.pairId = p.id;
+    }
+    if (!store.pairs.length) store.pairs = SEED().pairs.slice(0, 1);
+    dlg.close(); saveStore(); refresh();
+  });
+}
+const THEME_COLORS = [['bg', '배경'], ['fg', '본문 글자'], ['sub', '보조 글자 (크레딧·번역·주석)'], ['alt', '괄호·작은따옴표 글자'], ['h1', '형광펜 1'], ['h2', '형광펜 2'], ['h3', '형광펜 3'], ['ul', '밑줄']];
+function editTheme(theme) {
+  const isNew = !theme, base = curTheme();
+  const t = theme || { ...base, id: uid(), name: '', pair: curPair().id, labels: {} };
+  t.alt ||= t.sub;
+  const ty = themeType(t), tyText = x => `${FONTS.find(f => f.id === x.font)?.name} · ${x.size}px · 자간 ${x.ls} · 행간 ${x.lh} · 문단 ${x.gap}`;
+  const owner = store.pairs.find(p => p.id === t.pair);
+  openDlg(`<h2>${isNew ? '새 테마' : '테마 편집'}</h2>
+    <label class="f"><span>테마 이름</span><input type="text" name="tname" value="${esc(t.name)}"></label>
+    <label class="f"><span>쓰는 곳</span><select name="scope"><option value="">공용 (모든 페어)</option>${store.pairs.map(p => `<option value="${esc(p.id)}"${p.id === t.pair ? ' selected' : ''}>${esc(p.name)} 전용</option>`).join('')}</select></label>
+    <label class="ck"><input type="checkbox" name="dark"${t.dark ? ' checked' : ''}> 어두운 배경 (이름 라벨에 어두운 배경용 색 사용)</label>
+    <div class="colors">${THEME_COLORS.map(([k, n]) => `<label>${n}<input type="color" name="${k}" value="${esc(t[k])}"></label>`).join('')}</div>
+    <div class="f"><span>배경 꾸밈 (HTML)</span><textarea name="deco" rows="4" spellcheck="false" placeholder="<style>…</style><div>…</div>">${esc(t.deco || '')}</textarea>
+      <p class="help">장 전체를 덮는 층에 글 뒤로 그려집니다. 색은 <code>var(--fg)</code> <code>var(--sub)</code> <code>var(--h1)</code> 처럼 테마 색을 쓸 수 있습니다. 바깥 주소의 이미지·웹폰트는 저장한 이미지에 나오지 않습니다.</p>
+      <label class="row">장 아래에 비워 둘 높이 <input class="num" type="number" name="decoSpace" min="0" max="800" value="${+t.decoSpace || 0}"> px</label></div>
+    <div class="f"><span>글자 기본값</span><p class="help">${esc(tyText(ty))}</p>
+      <label class="ck"><input type="checkbox" name="takeType"${isNew ? ' checked' : ''}> 지금 글자 설정으로 바꾸기 (${esc(tyText(set))})</label></div>
+    ${owner ? `<div class="f"><span>이 테마에서만 쓰는 이름 라벨 색 (체크하면 적용)</span>${owner.chars.map(c => `<div class="row" data-char="${esc(c.id)}"><label class="ck" style="flex:1"><input type="checkbox" name="on"${t.labels?.[c.id] ? ' checked' : ''}> ${esc(c.name)}</label><input type="color" name="lc" value="${esc(t.labels?.[c.id] || (t.dark ? c.dark : c.light))}" style="width:70px"></div>`).join('')}</div>` : ''}
+    <div class="foot">${isNew ? '' : '<button class="btn danger" data-act="del">테마 삭제</button>'}<button class="btn" data-act="cancel">취소</button><button class="btn primary" data-act="save">저장</button></div>`,
+  (act, b) => {
+    if (act === 'cancel') return dlg.close();
+    if (act === 'del') {
+      if (store.themes.length <= 1) return void (b.textContent = '테마는 하나 이상 있어야 합니다');
+      if (!sure(b, '삭제 — 한 번 더 누르기')) return;
+      store.themes = store.themes.filter(x => x.id !== t.id);
+    } else {
+      t.name = $('[name=tname]', dlgBody).value.trim() || '이름 없음';
+      t.pair = $('[name=scope]', dlgBody).value || null;
+      t.dark = $('[name=dark]', dlgBody).checked;
+      for (const [k] of THEME_COLORS) t[k] = $(`[name=${k}]`, dlgBody).value;
+      t.type = $('[name=takeType]', dlgBody).checked ? Object.fromEntries(TYPE_KEYS.map(k => [k, set[k]])) : ty;
+      t.deco = $('[name=deco]', dlgBody).value.trim();
+      t.decoSpace = Math.min(800, Math.max(0, +$('[name=decoSpace]', dlgBody).value || 0));
+      t.labels = {};
+      if (t.pair === owner?.id) for (const r of $$('[data-char]', dlgBody)) if ($('[name=on]', r).checked) t.labels[r.dataset.char] = $('[name=lc]', r).value;
+      if (isNew) store.themes.push(t);
+      state.themeId = t.id;
+    }
+    dlg.close(); saveStore(); refresh();
+  });
+}
+
+/* ───────── 시작 ───────── */
+function takeShared() {                       // 안드로이드 공유 메뉴에서 넘어온 글
+  const q = new URLSearchParams(location.search), t = [q.get('text'), q.get('url')].filter(Boolean).join('\n');
+  if (!t) return;
+  state.text = t; state.ann = {};
+  history.replaceState(null, '', location.pathname);
+}
+function start() {
+  $('#login').hidden = true; $('#app').hidden = false;
+  takeShared(); bind(); syncControls(); refresh(); commit();
+  document.fonts?.ready.then(layout);
+}
+async function boot() {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  $('#loginForm').onsubmit = async e => {
+    e.preventDefault();
+    const msg = $('#loginMsg'); msg.classList.remove('err'); msg.textContent = '확인 중…';
+    try { token = (await api('login', 'POST', { password: $('#loginPw').value })).token; localStorage.setItem('qt.token', token); location.reload(); }
+    catch (err) { msg.classList.add('err'); msg.textContent = err.message; }
+  };
+  if (!token) { $('#login').hidden = false; return; }
+  try {
+    const d = await api('store');
+    if (d.store) { store = d.store; localStorage.setItem('qt.store', JSON.stringify(store)); }
+    else { store = store || SEED(); saveStore(); }
+  } catch (e) {
+    if (e.status === 401) { localStorage.removeItem('qt.token'); $('#login').hidden = false; return; }
+    if (!store) { $('#login').hidden = false; $('#loginMsg').textContent = '서버에 연결할 수 없습니다.'; return; }   // 서버가 꺼져 있어도 저장해 둔 값으로 연다
+  }
+  start();
+}
+boot();
