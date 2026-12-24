@@ -698,7 +698,9 @@ async function runAI() {
     results.forEach((r, i) => {
       if (!r) return fail++;
       const m = clean[i].map;
-      (state.ann[items[i].key] ||= {}).segs = r.filter(g => g[1] > g[0] && g[1] <= m.length).map(g => [m[g[0]], m[g[1] - 1] + 1, g[2]]);
+      const segs = r.filter(g => g[1] > g[0] && g[1] <= m.length).map(g => [m[g[0]], m[g[1] - 1] + 1, g[2]]);
+      segs.forEach((g, n) => { if (g[2] === 0 && segs[n - 1]?.[2] !== 'x') g[3] = '???'; });      // 누구 말인지 모르는 대사(원문에 이름도 없음)는 ??? 로 — 눌러서 바꿀 수 있다
+      (state.ann[items[i].key] ||= {}).segs = segs;
     });
     msg.textContent = `${items.length}문단 중 ${items.length - fail}문단을 표시했습니다.` + (fail ? ` ${fail}문단은 원문과 달라져서 건너뛰었습니다.` : '');
     layout(); saveState();
