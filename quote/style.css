@@ -96,6 +96,8 @@ button { -webkit-tap-highlight-color: transparent; }
 .page .lb.col { position: absolute; left: 0; top: 0; font-size: 1em; margin: 0; white-space: nowrap; }
 .p-credit { flex: none; padding-top: 1.2em; font-size: .62em; line-height: 1.4; color: var(--fg); text-align: right; white-space: pre-wrap; letter-spacing: 0; }
 .page .lb { font-weight: 700; font-size: .72em; margin-right: .45em; letter-spacing: 0; }
+.p-credit .main { font-weight: var(--bold); }
+.p-credit.two span { display: block; }
 .p-credit .sub { color: var(--sub); }
 .p-notes { flex: none; font-size: .6em; line-height: 1.6; color: var(--sub); letter-spacing: 0; text-align: left; }
 .p-notes:not(:empty) { padding-top: 1.6em; }
@@ -186,3 +188,10 @@ body[data-pen]:not([data-pen=""]) .page { cursor: crosshair; }
   .zoombar #zoomVal { min-width: 48px; }
   .zoombar { right: 10px; }
 }
+
+.crrow { flex-wrap: nowrap; } .crrow input { flex: 1; min-width: 0; width: auto; } .crrow span { color: var(--ui-line-strong); font-weight: 700; }
+.page .chip { display: inline-block; background: currentColor; border-radius: 999px; padding: 0 .75em; font-size: .7em; line-height: 1.75; font-weight: 700; letter-spacing: 0; vertical-align: .12em; white-space: nowrap; }
+.page .tabm { display: inline-block; background: currentColor; margin-left: calc(-1 * var(--padx)); padding: 0 .9em 0 var(--padx); font-size: .74em; line-height: 1.95; font-weight: 700; letter-spacing: 0; vertical-align: .1em; white-space: nowrap; }
+.page .tabm > span { color: var(--bg); }
+.page.tabmode .p-body { overflow-x: visible; overflow-y: clip; }      /* 책갈피가 장 왼쪽 끝까지 나가야 한다 */
+.page .chip > span { color: var(--bg); }

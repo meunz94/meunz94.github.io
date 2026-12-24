@@ -21,7 +21,8 @@ const FONTS = [
 ];
 
 const TYPE_KEYS = ['font', 'size', 'weight', 'ls', 'lh', 'gap', 'cmLs'];
-const DEFAULT_SET = { keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
+const LAYOUT_KEYS = ['col', 'padX', 'padY'];      // 테마에 같이 담는 값: 이름 칸 너비·여백 (담겨 있는 테마에서만 적용)
+const DEFAULT_SET = { creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
 
 /* 처음 한 번만 들어가는 기본값. 색·설명은 자리만 잡아둔 것이라 편집 화면에서 바꾸면 된다. */
 const SEED = () => ({
@@ -43,10 +44,26 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 let token = localStorage.getItem('qt.token') || '';
 let store = load('qt.store', null);
 const state = Object.assign({ text: '', title: '', credit: '', cr: {}, ann: {}, pairId: '', themeId: '', set: {} }, load('qt.state', {}));
-state.cr = Object.assign({ type: state.credit ? 'custom' : 'none', name: '', name2: '', maker: '', au: '' }, state.cr);
+function crMigrate(st) {                        // 예전 '종류 선택' 크레딧 → 굵은 부분 · 회색 부분
+  const c = st.cr || {};
+  if ('main' in c) return (st.cr = { main: c.main || '', sub: c.sub || '' });
+  const n = (c.name || '').trim(), ty = c.type || (st.credit ? 'custom' : 'none'), au = (c.au || '').trim(), mk = (c.maker || '').trim().replace(/^@/, '');
+  st.cr = ty === 'maker' ? { main: n, sub: mk ? '@' + mk : '' } : ty === 'char' ? { main: n, sub: '' }
+    : ty === 'pair' ? { main: [n, (c.name2 || '').trim()].filter(Boolean).join(' X '), sub: '' }
+    : ty === 'au' ? { main: n, sub: au ? au + (/au$/i.test(au) ? '' : ' AU') : '' }
+    : ty === 'custom' ? { main: (st.credit || '').trim(), sub: '' } : { main: '', sub: '' };
+  delete st.credit;
+}
+crMigrate(state);
 if (state.set.pad != null && state.set.padX == null) state.set.padX = state.set.padY = state.set.pad;      // 예전 저장값(여백 하나) 옮기기
 if (state.set.label === false && !state.set.labelMode) state.set.labelMode = 'off';
 state.set = Object.assign({}, DEFAULT_SET, state.set);
+function labelMigrate(s) {                     // 이름 라벨: 글자(col)·칩(chip)·책갈피(tab)·끔(off). 예전 '대사 앞'은 왼쪽 칸으로
+  if (s.labelMode === 'inline') s.labelMode = 'col';
+  if (s.chip && s.labelMode === 'col') s.labelMode = 'chip';
+  delete s.chip;
+}
+labelMigrate(state.set);
 const set = state.set;
 
 /* ───────── 서버 ───────── */
@@ -77,8 +94,8 @@ function travel(d) {
   commit();                                     // 방금 한 일도 기록에 넣고 나서 움직인다
   if (!hist[hi + d]) return;
   hi += d;
-  const snap = JSON.parse(hist[hi]);
-  Object.assign(set, snap.set); delete snap.set;
+  const snap = JSON.parse(hist[hi]); crMigrate(snap);
+  labelMigrate(snap.set); Object.assign(set, snap.set); delete snap.set;
   Object.assign(state, snap);
   localStorage.setItem('qt.state', hist[hi]);
   syncControls(); renderPairTheme(); renderPenbar(); layout(); syncHist();
@@ -108,14 +125,9 @@ function charColor(n) {
   return t.labels?.[c.id] || (t.dark ? c.dark : c.light);
 }
 
-function creditParts() {                      // [[글, 보조색 여부], ...] — 이름은 본문 색, 괄호·AU 는 보조 색
-  const c = state.cr, n = c.name.trim();
-  if (c.type === 'maker') return [[n, 0], [c.maker.trim() ? ` (@${c.maker.trim().replace(/^@/, '')})` : '', 1]];
-  if (c.type === 'char') return [[n, 0]];
-  if (c.type === 'pair') return [[[n, c.name2.trim()].filter(Boolean).join(' X '), 0]];
-  if (c.type === 'au') { const au = c.au.trim(); return [[n, 0], [au ? ` · ${au}${/au$/i.test(au) ? '' : ' AU'}` : '', 1]]; }
-  if (c.type === 'custom') return state.credit.trim().split(/(\([^()]*\))/).map(t => [t, /^\(/.test(t) ? 1 : 0]);
-  return [];
+function creditParts() {                      // [[글, 종류], ...] — 종류: 'b' 굵게(본문 색) / 's' 보통 굵기(보조 색)
+  const m = state.cr.main.trim(), s = state.cr.sub.trim();
+  return [[m, 'b'], [m && s && !set.creditTwo ? ' · ' : '', 's'], [s, 's']];      // 두 줄 쓰기: 가운뎃점 없이 줄을 나눈다
 }
 
 /* ───────── 글 → 문단 ───────── */
@@ -173,7 +185,7 @@ function buildPara(it, from = 0, to = it.text.length) {
     return px && px[2] === 'x' ? t.slice(px[0], px[1]).replace(/[\s|:：]+$/, '').trim() : '';
   };
   const hasTrans = si => segs[si + 1]?.[2] === 't' || (it.transNext && !segs.slice(si + 1).some(s => s[2] !== 'x'));
-  const colMode = set.labelMode === 'col', p = el('p');
+  const colMode = set.labelMode !== 'off', p = el('p');
   p.dataset.k = it.key; p._notes = it.notes.filter(f => f.a >= from && f.a < to);
   let box = p, boxKey = null, ruby = null, rubyCm = 0, lastSpeaker = null;
   const opened = new Set();
@@ -201,9 +213,9 @@ function buildPara(it, from = 0, to = it.text.length) {
       if (kd === 'd') {
         const name = nameOf(si);
         let lb = null;
-        if (colMode) { if (name) lb = extra('lb col', name, color); }
-        else if (set.labelMode === 'inline' && name && lastSpeaker !== s[2]) lb = extra('lb', name, color);
+        if (colMode && name) lb = extra('lb col', name, color);
         if (lb) lb.dataset.seg = s[0];
+        if (lb && set.labelMode !== 'col') { const c = el('span', set.labelMode === 'tab' ? 'tabm' : 'chip'), tx = el('span', '', name); c.dataset.x = tx.dataset.x = '1'; lb.textContent = ''; c.append(tx); lb.append(c); }      // 칩·책갈피: 인물 색 바탕에 배경색 글자
         lastSpeaker = s[2];
         if (set.quote === 'add') extra('q', '“', set.dcolor ? color : null);
       } else if (kd === 't') extra('q tr', '(');
@@ -284,6 +296,8 @@ function newPage(first) {
   for (const k of HL) page.style.setProperty('--' + k, hlColor(k, t));
   page.style.setProperty('--alt', t.alt || t.sub);
   page.style.setProperty('--gap', set.gap + 'em');
+  page.style.setProperty('--padx', set.padX + 'px');
+  page.classList.toggle('tabmode', set.labelMode === 'tab');
   page.style.setProperty('--bold', set.weight >= 600 ? 900 : 700);
   Object.assign(page.style, {
     height: isAuto() ? 'auto' : fixedHeight() + 'px', padding: `${set.padY}px ${set.padX}px`, fontFamily: FONTS.find(f => f.id === set.font)?.css || FONTS[0].css,
@@ -293,7 +307,7 @@ function newPage(first) {
   const body = el('div', 'p-body' + (set.valign === 'center' ? ' center' : '')), inner = el('div', 'p-inner'), notes = el('div', 'p-notes');
   body.append(inner); page.append(body, notes);
   const parts = creditParts().filter(x => x[0]);
-  if (parts.length) { const c = el('div', 'p-credit'); c.style.textAlign = set.creditAlign; for (const [tx, sub] of parts) c.append(el('span', sub ? 'sub' : '', tx)); page.append(c); }
+  if (parts.length) { const c = el('div', 'p-credit' + (set.creditTwo ? ' two' : '')); c.style.textAlign = set.creditAlign; for (const [tx, kind] of parts) c.append(el('span', kind === 'b' ? 'main' : 'sub', tx)); page.append(c); }
   if (t.deco?.trim()) page.prepend(buildDeco(t.deco));
   const bar = el('div', 'pagebar');
   clip.append(page); wrap.append(clip, bar); stage.append(wrap);
@@ -428,6 +442,7 @@ async function paint(pg, scale) {
       else { const t = fs * 0.1; ctx.fillStyle = cs.getPropertyValue('--ul').trim(); rr(x, Y(r.bottom) - t, w, t, first && c.contains('us') ? t / 2 : 0, last && c.contains('ue') ? t / 2 : 0); }
     });
   }
+  for (const e of $$('.chip, .tabm', page)) { const r = e.getBoundingClientRect(), h = r.height / z; ctx.fillStyle = getComputedStyle(e).backgroundColor; ctx.beginPath(); if (ctx.roundRect && e.className === 'chip') ctx.roundRect(X(r.left), Y(r.top), r.width / z, h, h / 2); else ctx.rect(X(r.left), Y(r.top), r.width / z, h); ctx.fill(); }      // 이름 칩·책갈피 바탕
   const metrics = new Map(), range = document.createRange(), walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
   ctx.textBaseline = 'alphabetic';
   for (let node; (node = walker.nextNode());) {
@@ -727,16 +742,11 @@ function syncControls() {
     if (e.type === 'checkbox') e.disabled = locked;
   }
   for (const g of $$('[data-seg]')) for (const b of $$('button', g)) b.classList.toggle('on', b.dataset.v === String(set[g.dataset.seg]));
-  $('#title').value = state.title; $('#text').value = state.text; $('#credit').value = state.credit;
-  $('#colRow').hidden = set.labelMode !== 'col';
+  $('#title').value = state.title; $('#text').value = state.text;
+  $('#colRow').hidden = set.labelMode === 'off';
   syncCredit();
 }
-function syncCredit() {
-  const c = state.cr;
-  $('#crType').value = c.type;
-  for (const [id, k, types] of [['crName', 'name', ['maker', 'char', 'pair', 'au']], ['crName2', 'name2', ['pair']], ['crMaker', 'maker', ['maker']], ['crAu', 'au', ['au']]]) { $('#' + id).value = c[k]; $('#' + id).hidden = !types.includes(c.type); }
-  $('#credit').hidden = c.type !== 'custom';
-}
+function syncCredit() { $('#crMain').value = state.cr.main; $('#crSub').value = state.cr.sub; }
 function renderPairTheme() {
   const p = curPair(); state.pairId = p.id;
   $('#pair').innerHTML = store.pairs.map(x => `<option value="${esc(x.id)}"${x.id === p.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
@@ -763,9 +773,8 @@ function bind() {
     const b = e.target.closest('button'); if (!b) return;
     set[g.dataset.seg] = b.dataset.v; syncControls(); layout(); saveState();
   };
-  for (const k of ['title', 'text', 'credit']) $('#' + k).addEventListener('input', e => { state[k] = e.target.value; relayout(); saveState(); });
-  $('#crType').onchange = e => { state.cr.type = e.target.value; syncCredit(); layout(); saveState(); };
-  for (const [id, k] of [['crName', 'name'], ['crName2', 'name2'], ['crMaker', 'maker'], ['crAu', 'au']]) $('#' + id).oninput = e => { state.cr[k] = e.target.value; relayout(); saveState(); };
+  for (const k of ['title', 'text']) $('#' + k).addEventListener('input', e => { state[k] = e.target.value; relayout(); saveState(); });
+  for (const [id, k] of [['crMain', 'main'], ['crSub', 'sub']]) $('#' + id).oninput = e => { state.cr[k] = e.target.value; relayout(); saveState(); };
   $('#typeReset').onclick = () => { applyThemeType(true); syncControls(); layout(); saveState(); };
   $('#paste').onclick = async () => {
     try { const t = await navigator.clipboard.readText(); if (t) { state.text = t; syncControls(); layout(); saveState(); } }
@@ -889,7 +898,7 @@ function editTheme(theme) {
   const isNew = !theme, base = curTheme();
   const t = theme || { ...base, id: uid(), name: '', pair: curPair().id, labels: {} };
   t.alt ||= t.sub;
-  const ty = themeType(t), tyText = x => `${FONTS.find(f => f.id === x.font)?.name} · ${x.size}px · 자간 ${x.ls} · 행간 ${x.lh} · 문단 ${x.gap}`;
+  const ty = themeType(t), tyText = x => `${FONTS.find(f => f.id === x.font)?.name} · ${x.size}px · 자간 ${x.ls} · 행간 ${x.lh} · 문단 ${x.gap}` + (x.padX == null ? '' : ` · 이름 칸 ${x.col} · 여백 가로 ${x.padX} 상하 ${x.padY}`);
   const owner = store.pairs.find(p => p.id === t.pair);
   openDlg(`<h2>${isNew ? '새 테마' : '테마 편집'}</h2>
     <label class="f"><span>테마 이름</span><input type="text" name="tname" value="${esc(t.name)}"></label>
@@ -900,8 +909,8 @@ function editTheme(theme) {
     <div class="f"><span>배경 꾸밈 (HTML)</span><textarea name="deco" rows="4" spellcheck="false" placeholder="<style>…</style><div>…</div>">${esc(t.deco || '')}</textarea>
       <p class="help">장 전체를 덮는 층에 글 뒤로 그려집니다. 색은 <code>var(--fg)</code> <code>var(--sub)</code> <code>var(--h1)</code> 처럼 테마 색을 쓸 수 있습니다. 바깥 주소의 이미지·웹폰트는 저장한 이미지에 나오지 않습니다.</p>
       <label class="row">장 아래에 비워 둘 높이 <input class="num" type="number" name="decoSpace" min="0" max="800" value="${+t.decoSpace || 0}"> px</label></div>
-    <div class="f"><span>글자 기본값</span><p class="help">${esc(tyText(ty))}</p>
-      <label class="ck"><input type="checkbox" name="takeType"${isNew ? ' checked' : ''}> 지금 글자 설정으로 바꾸기 (${esc(tyText(set))})</label></div>
+    <div class="f"><span>글자·레이아웃 기본값</span><p class="help">${esc(tyText(ty))}</p>
+      <label class="ck"><input type="checkbox" name="takeType"${isNew ? ' checked' : ''}> 지금 설정으로 바꾸기 — 서체·이름 칸 너비·여백 (${esc(tyText(set))})</label></div>
     ${owner ? `<div class="f"><span>이 테마에서만 쓰는 이름 라벨 색 (체크하면 적용)</span>${owner.chars.map(c => `<div class="row" data-char="${esc(c.id)}"><label class="ck" style="flex:1"><input type="checkbox" name="on"${t.labels?.[c.id] ? ' checked' : ''}> ${esc(c.name)}</label><input type="color" name="lc" value="${esc(t.labels?.[c.id] || (t.dark ? c.dark : c.light))}" style="width:70px"></div>`).join('')}</div>` : ''}
     <div class="foot">${isNew ? '' : '<button class="btn danger" data-act="del">테마 삭제</button>'}<button class="btn" data-act="cancel">취소</button><button class="btn primary" data-act="save">저장</button></div>`,
   (act, b) => {
@@ -915,7 +924,7 @@ function editTheme(theme) {
       t.pair = $('[name=scope]', dlgBody).value || null;
       t.dark = $('[name=dark]', dlgBody).checked;
       for (const [k] of THEME_COLORS) t[k] = $(`[name=${k}]`, dlgBody).value;
-      t.type = $('[name=takeType]', dlgBody).checked ? Object.fromEntries(TYPE_KEYS.map(k => [k, set[k]])) : ty;
+      t.type = $('[name=takeType]', dlgBody).checked ? Object.fromEntries([...TYPE_KEYS, ...LAYOUT_KEYS].map(k => [k, set[k]])) : ty;
       t.deco = $('[name=deco]', dlgBody).value.trim();
       t.decoSpace = Math.min(800, Math.max(0, +$('[name=decoSpace]', dlgBody).value || 0));
       t.labels = {};
