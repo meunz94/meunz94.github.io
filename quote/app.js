@@ -98,6 +98,10 @@ function curTheme() {
   const list = themesFor(curPair());
   return list.find(t => t.id === state.themeId) || list[0] || store.themes[0];
 }
+const HL = ['h1', 'h2', 'h3'];
+function hlColor(k, t = curTheme(), p = curPair()) {      // 공용 테마의 형광펜 색은 페어마다 따로 (전용 테마는 테마의 색 그대로)
+  return (!t.pair && p?.hl?.[t.dark ? 'dark' : 'light']?.[k]) || t[k];
+}
 function charColor(n) {
   const c = curPair()?.chars[n - 1], t = curTheme();
   if (!c) return null;
@@ -276,7 +280,8 @@ function fixedHeight() { const [a, b] = set.ratio.split(':').map(Number); return
 function newPage(first) {
   const t = curTheme();
   const wrap = el('div', 'pagewrap'), clip = el('div', 'pageclip'), page = el('div', 'page' + (set.justify ? ' justify' : '') + (isAuto() ? ' auto' : ''));
-  for (const k of ['bg', 'fg', 'sub', 'h1', 'h2', 'h3', 'ul']) page.style.setProperty('--' + k, t[k]);
+  for (const k of ['bg', 'fg', 'sub', 'ul']) page.style.setProperty('--' + k, t[k]);
+  for (const k of HL) page.style.setProperty('--' + k, hlColor(k, t));
   page.style.setProperty('--alt', t.alt || t.sub);
   page.style.setProperty('--gap', set.gap + 'em');
   page.style.setProperty('--bold', set.weight >= 600 ? 900 : 700);
@@ -547,7 +552,7 @@ function showSelbar() {
   const s = pen ? null : selRanges();
   if (!s) { selbar.hidden = true; return; }
   const t = curTheme(), chars = curPair()?.chars || [];
-  selbar.innerHTML = [1, 2, 3].map(n => `<button data-a="h${n}" title="형광펜 ${n}"><i style="background:${esc(t['h' + n])}"></i></button>`).join('')
+  selbar.innerHTML = [1, 2, 3].map(n => `<button data-a="h${n}" title="형광펜 ${n}"><i style="background:${esc(hlColor('h' + n, t))}"></i></button>`).join('')
     + `<button data-a="u"><u>밑줄</u></button><button data-a="b"><b>굵게</b></button><button data-a="c">설명</button><button data-a="clear">지우기</button><span class="sep"></span>`
     + chars.map((c, i) => `<button data-a="${i + 1}"><i style="background:${esc(charColor(i + 1))}"></i>${esc(c.name)}</button>`).join('')
     + `<button data-a="0">대사</button><button data-a="t">번역</button><button data-a="narr">지문</button><button data-a="x">숨김</button>`;
@@ -620,7 +625,7 @@ $('#undo').onclick = () => travel(-1); $('#redo').onclick = () => travel(1);
 let pen = null, pointerDown = false, penFolded = !!localStorage.getItem('qt.penFold');
 function renderPenbar() {
   const t = curTheme();
-  penbar.innerHTML = [1, 2, 3].map(n => `<button data-p="h${n}" title="형광펜 ${n}"><i style="background:${esc(t['h' + n])}"></i></button>`).join('')
+  penbar.innerHTML = [1, 2, 3].map(n => `<button data-p="h${n}" title="형광펜 ${n}"><i style="background:${esc(hlColor('h' + n, t))}"></i></button>`).join('')
     + `<button data-p="u" title="밑줄">${UL_ICON}</button><button data-p="b" title="굵게">${BOLD_ICON}</button><button data-p="clear" title="지우개">${ERASE_ICON}</button>`;
   penbar.insertAdjacentHTML('beforeend', `<span class="sep"></span><button id="penFold" title="${penFolded ? '펜 펼치기' : '펜 접기'}">${PEN_ICON}</button>`);
   penbar.classList.toggle('folded', penFolded);
@@ -813,19 +818,27 @@ function hslToHex(h, s, l) {
   const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
   return '#' + f(0) + f(8) + f(4);
 }
-function pairThemes(pair) {
-  const mk = (dark) => {
-    const base = store.themes.find(t => !t.pair && !!t.dark === dark) || SEED().themes[dark ? 1 : 0];
-    const hs = pair.chars.slice(0, 2).map(c => hexToHsl(dark ? c.dark : c.light));
-    if (!hs.length) hs.push([220, 0.6, 0.5]);
-    if (hs.length < 2) hs.push([(hs[0][0] + 40) % 360, hs[0][1], hs[0][2]]);
-    let d = hs[1][0] - hs[0][0]; if (d > 180) d -= 360; if (d < -180) d += 360;
-    const mid = Math.abs(d) < 25 ? (hs[0][0] + 180) % 360 : (hs[0][0] + d / 2 + 360) % 360;      // 두 색이 비슷하면 반대쪽 색상으로
-    const tint = (h, sat) => dark ? hslToHex(h, Math.min(0.5, Math.max(0.25, sat * 0.6)), 0.27) : hslToHex(h, Math.min(0.9, Math.max(0.45, sat)), 0.87);
-    return { ...base, id: uid(), name: dark ? '다크' : '라이트', pair: pair.id, dark, labels: {}, type: themeType(base),
-      h1: tint(hs[0][0], hs[0][1]), h2: tint(hs[1][0], hs[1][1]), h3: tint(mid, (hs[0][1] + hs[1][1]) / 2) };
-  };
-  return [mk(false), mk(true)];
+function hlFromChars(chars, dark) {
+  const hs = chars.slice(0, 2).map(c => hexToHsl(dark ? c.dark : c.light));
+  if (!hs.length) hs.push([220, 0.6, 0.5]);
+  if (hs.length < 2) hs.push([(hs[0][0] + 40) % 360, hs[0][1], hs[0][2]]);
+  let d = hs[1][0] - hs[0][0]; if (d > 180) d -= 360; if (d < -180) d += 360;
+  const mid = Math.abs(d) < 25 ? (hs[0][0] + 180) % 360 : (hs[0][0] + d / 2 + 360) % 360;      // 두 색이 비슷하면 반대쪽 색상으로
+  const tint = (h, sat) => dark ? hslToHex(h, Math.min(0.5, Math.max(0.25, sat * 0.6)), 0.27) : hslToHex(h, Math.min(0.9, Math.max(0.45, sat)), 0.87);
+  return { h1: tint(hs[0][0], hs[0][1]), h2: tint(hs[1][0], hs[1][1]), h3: tint(mid, (hs[0][1] + hs[1][1]) / 2) };
+}
+const pairHl = chars => ({ light: hlFromChars(chars, false), dark: hlFromChars(chars, true) });
+function copyPair(src) {                       // 인물·형광펜 색·전용 테마까지 새 id 로 복사
+  const ids = {}, p = JSON.parse(JSON.stringify(src));
+  p.id = uid(); p.name = src.name + ' 복사';
+  for (const c of p.chars) { const n = uid(); ids[c.id] = n; c.id = n; }
+  store.pairs.splice(store.pairs.indexOf(src) + 1, 0, p);
+  for (const t of store.themes.filter(t => t.pair === src.id)) {
+    const c = JSON.parse(JSON.stringify(t)); c.id = uid(); c.pair = p.id;
+    c.labels = Object.fromEntries(Object.entries(c.labels || {}).map(([k, v]) => [ids[k] || k, v]));
+    store.themes.push(c);
+  }
+  return p;
 }
 const charForm = c => `<div class="char" data-id="${esc(c.id)}">
   <label class="f"><span>이름</span><input type="text" name="name" value="${esc(c.name)}"></label>
@@ -836,23 +849,35 @@ const charForm = c => `<div class="char" data-id="${esc(c.id)}">
 </div>`;
 function editPair(pair) {
   const isNew = !pair;
+  const baseHl = dark => { const t = store.themes.find(t => !t.pair && !!t.dark === dark) || SEED().themes[dark ? 1 : 0]; return Object.fromEntries(HL.map(k => [k, pair?.hl?.[dark ? 'dark' : 'light']?.[k] || t[k]])); };
+  const hl = { light: baseHl(false), dark: baseHl(true) };
+  let hlTouched = false;
+  const readChars = () => $$('.char', dlgBody).map(c => ({ id: c.dataset.id, name: $('[name=name]', c).value.trim(), aliases: $('[name=aliases]', c).value.trim(), desc: $('[name=desc]', c).value.trim(), user: $('[name=user]', c).checked, light: $('[name=light]', c).value, dark: $('[name=dark]', c).value }));
   const p = pair || { id: uid(), name: '', chars: [{ id: uid(), name: '', aliases: '', desc: '', user: false, light: '#2f5fd0', dark: '#8fb4ff' }, { id: uid(), name: '', aliases: '', desc: '', user: true, light: '#b8457a', dark: '#f2a3c4' }] };
   openDlg(`<h2>${isNew ? '새 페어' : '페어 편집'}</h2>
     <label class="f"><span>페어 이름</span><input type="text" name="pname" value="${esc(p.name)}"></label>
     <div id="chars" style="display:grid;gap:10px">${p.chars.map(charForm).join('')}</div>
     <button class="btn" data-act="addChar">인물 추가</button>
-    <div class="foot">${isNew ? '' : '<button class="btn danger" data-act="del">페어 삭제</button>'}<button class="btn" data-act="cancel">취소</button><button class="btn primary" data-act="save">저장</button></div>`,
+    <div class="f"><span>형광펜 색 (공용 테마에서 이 페어만 쓰는 색)</span>
+      ${[['light', '밝은 배경'], ['dark', '어두운 배경']].map(([m, n]) => `<div class="colors">${HL.map((k, i) => `<label>${n} ${i + 1}<input type="color" name="hl-${m}-${k}" value="${esc(hl[m][k])}"></label>`).join('')}</div>`).join('')}
+      <div class="row"><button class="btn" data-act="autoHl">인물 색에서 뽑기</button></div>
+      <p class="help">${isNew ? '그대로 두면 저장할 때 인물 색에서 자동으로 뽑습니다.' : '전용 테마에서는 그 테마에 정한 색을 씁니다.'}</p></div>
+    <div class="foot">${isNew ? '' : '<button class="btn danger" data-act="del">페어 삭제</button><button class="btn" data-act="copy">페어 복사</button>'}<button class="btn" data-act="cancel">취소</button><button class="btn primary" data-act="save">저장</button></div>`,
   (act, b) => {
     if (act === 'cancel') return dlg.close();
     if (act === 'addChar') return $('#chars').insertAdjacentHTML('beforeend', charForm({ id: uid(), name: '', aliases: '', desc: '', user: false, light: '#2f5fd0', dark: '#8fb4ff' }));
     if (act === 'delChar') return b.closest('.char').remove();
+    if (act === 'autoHl') { const a = pairHl(readChars()); for (const m of ['light', 'dark']) for (const k of HL) $(`[name=hl-${m}-${k}]`, dlgBody).value = a[m][k]; hlTouched = true; return; }
+    if (act === 'copy') { const c = copyPair(p); state.pairId = c.id; state.themeId = ''; dlg.close(); saveStore(); applyThemeType(); syncControls(); refresh(); return editPair(c); }
     if (act === 'del') {
       if (!sure(b, '전용 테마까지 삭제 — 한 번 더 누르기')) return;
       store.pairs = store.pairs.filter(x => x.id !== p.id); store.themes = store.themes.filter(t => t.pair !== p.id);
     } else {
       p.name = $('[name=pname]', dlgBody).value.trim() || '이름 없음';
-      p.chars = $$('.char', dlgBody).map(c => ({ id: c.dataset.id, name: $('[name=name]', c).value.trim(), aliases: $('[name=aliases]', c).value.trim(), desc: $('[name=desc]', c).value.trim(), user: $('[name=user]', c).checked, light: $('[name=light]', c).value, dark: $('[name=dark]', c).value }));
-      if (isNew) { store.pairs.push(p); const made = pairThemes(p); store.themes.push(...made); state.themeId = made[0].id; }
+      p.chars = readChars();
+      const picked = Object.fromEntries(['light', 'dark'].map(m => [m, Object.fromEntries(HL.map(k => [k, $(`[name=hl-${m}-${k}]`, dlgBody).value]))]));
+      p.hl = isNew && !hlTouched && JSON.stringify(picked) === JSON.stringify(hl) ? pairHl(p.chars) : picked;
+      if (isNew) { store.pairs.push(p); state.themeId = ''; }
       state.pairId = p.id;
     }
     if (!store.pairs.length) store.pairs = SEED().pairs.slice(0, 1);
@@ -871,6 +896,7 @@ function editTheme(theme) {
     <label class="f"><span>쓰는 곳</span><select name="scope"><option value="">공용 (모든 페어)</option>${store.pairs.map(p => `<option value="${esc(p.id)}"${p.id === t.pair ? ' selected' : ''}>${esc(p.name)} 전용</option>`).join('')}</select></label>
     <label class="ck"><input type="checkbox" name="dark"${t.dark ? ' checked' : ''}> 어두운 배경 (이름 라벨에 어두운 배경용 색 사용)</label>
     <div class="colors">${THEME_COLORS.map(([k, n]) => `<label>${n}<input type="color" name="${k}" value="${esc(t[k])}"></label>`).join('')}</div>
+    ${t.pair ? '' : '<p class="help">공용 테마의 형광펜 색은 페어마다 따로 정합니다(페어 편집). 여기 형광펜 색은 페어가 따로 정하지 않았을 때만 쓰입니다.</p>'}
     <div class="f"><span>배경 꾸밈 (HTML)</span><textarea name="deco" rows="4" spellcheck="false" placeholder="<style>…</style><div>…</div>">${esc(t.deco || '')}</textarea>
       <p class="help">장 전체를 덮는 층에 글 뒤로 그려집니다. 색은 <code>var(--fg)</code> <code>var(--sub)</code> <code>var(--h1)</code> 처럼 테마 색을 쓸 수 있습니다. 바깥 주소의 이미지·웹폰트는 저장한 이미지에 나오지 않습니다.</p>
       <label class="row">장 아래에 비워 둘 높이 <input class="num" type="number" name="decoSpace" min="0" max="800" value="${+t.decoSpace || 0}"> px</label></div>
