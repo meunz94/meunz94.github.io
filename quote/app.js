@@ -28,7 +28,7 @@ const TITLE_FONTS = [...FONTS,
 ];
 
 const TYPE_KEYS = ['font', 'size', 'weight', 'ls', 'lh', 'gap', 'cmLs'];
-const LAYOUT_KEYS = ['col', 'padX', 'padY', 'indent', 'titleMode', 'titleFont', 'titleWeight', 'titleLs', 'dLh', 'trLs', 'trLh'];      // 테마에 같이 담는 값: 이름 칸 너비·여백·들여쓰기·제목 설정 (담겨 있는 테마에서만 적용)
+const LAYOUT_KEYS = ['col', 'padX', 'padY', 'indent', 'titleMode', 'titleFont', 'titleWeight', 'titleLs', 'dLh', 'trLs', 'trLh', 'justify', 'charBreak', 'labelMode', 'dcolor', 'star', 'quote', 'creditTwo', 'creditAlign', 'ratio', 'valign', 'scale', 'htmlScale'];      // 테마에 같이 담는 값: 이름 칸 너비·여백·들여쓰기·제목 설정 (담겨 있는 테마에서만 적용)
 const DEFAULT_SET = { dLh: 1.8, trLs: 0, trLh: 1.6, indent: 0, titleMode: 'normal', titleFont: 'pretendard', titleWeight: 100, titleLs: -0.02, charBreak: false, creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
 
 /* 처음 한 번만 들어가는 기본값. 색·설명은 자리만 잡아둔 것이라 편집 화면에서 바꾸면 된다. */
@@ -948,7 +948,7 @@ function editTheme(theme) {
       <p class="help">장 전체를 덮는 층에 글 뒤로 그려집니다. 색은 <code>var(--fg)</code> <code>var(--sub)</code> <code>var(--h1)</code> 처럼 테마 색을 쓸 수 있습니다. 바깥 주소의 이미지·웹폰트는 저장한 이미지에 나오지 않습니다.</p>
       <label class="row">장 아래에 비워 둘 높이 <input class="num" type="number" name="decoSpace" min="0" max="800" value="${+t.decoSpace || 0}"> px</label></div>
     <div class="f"><span>글자·레이아웃 기본값</span><p class="help">${esc(tyText(ty))}</p>
-      <label class="ck"><input type="checkbox" name="takeType"${isNew ? ' checked' : ''}> 지금 설정으로 바꾸기 — 서체·이름 칸 너비·여백·들여쓰기·제목 설정 (${esc(tyText(set))})</label></div>
+      <label class="ck"><input type="checkbox" name="takeType"${isNew ? ' checked' : ''}> 지금 설정으로 바꾸기 — 서체·제목·대사·크레딧·레이아웃·해상도 설정 전부 (${esc(tyText(set))})</label></div>
     ${owner ? `<div class="f"><span>이 테마에서만 쓰는 이름 라벨 색 (체크하면 적용)</span>${owner.chars.map(c => `<div class="row" data-char="${esc(c.id)}"><label class="ck" style="flex:1"><input type="checkbox" name="on"${t.labels?.[c.id] ? ' checked' : ''}> ${esc(c.name)}</label><input type="color" name="lc" value="${esc(t.labels?.[c.id] || (t.dark ? c.dark : c.light))}" style="width:70px"></div>`).join('')}</div>` : ''}
     <div class="foot">${isNew ? '' : '<button class="btn danger" data-act="del">테마 삭제</button>'}<button class="btn" data-act="cancel">취소</button><button class="btn primary" data-act="save">저장</button></div>`,
   (act, b) => {
