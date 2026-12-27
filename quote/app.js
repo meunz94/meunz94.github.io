@@ -29,7 +29,7 @@ const TITLE_FONTS = [...FONTS,
 
 const TYPE_KEYS = ['font', 'size', 'weight', 'ls', 'lh', 'gap', 'cmLs'];
 const LAYOUT_KEYS = ['col', 'padX', 'padY'];      // 테마에 같이 담는 값: 이름 칸 너비·여백 (담겨 있는 테마에서만 적용)
-const DEFAULT_SET = { titleMode: 'normal', titleFont: 'pretendard', titleWeight: 100, titleLs: -0.02, charBreak: false, creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
+const DEFAULT_SET = { indent: 0, titleMode: 'normal', titleFont: 'pretendard', titleWeight: 100, titleLs: -0.02, charBreak: false, creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
 
 /* 처음 한 번만 들어가는 기본값. 색·설명은 자리만 잡아둔 것이라 편집 화면에서 바꾸면 된다. */
 const SEED = () => ({
@@ -307,6 +307,7 @@ function newPage(first) {
   page.style.setProperty('--alt', t.alt || t.sub);
   page.style.setProperty('--gap', set.gap + 'em');
   page.style.setProperty('--padx', set.padX + 'px');
+  page.style.setProperty('--indent', set.indent + 'em');
   page.classList.toggle('tabmode', set.labelMode === 'tab');
   page.classList.toggle('charbreak', !!set.charBreak);
   page.style.setProperty('--bold', set.weight >= 600 ? 900 : 700);
@@ -735,8 +736,8 @@ async function runAI() {
 }
 
 /* ───────── 설정 화면 ───────── */
-function fmt(k, v) { return k === 'weight' ? String(v) : k === 'htmlScale' ? Math.round(v * 100) + '%' : k === 'size' || k === 'padX' || k === 'padY' ? v + 'px' : k === 'ls' || k === 'titleLs' || k === 'gap' || k === 'col' || k === 'cmLs' ? (+v).toFixed(2) + 'em' : (+v).toFixed(2); }
-const UNIT = { titleLs: 'em', size: 'px', padX: 'px', padY: 'px', ls: 'em', gap: 'em', col: 'em', cmLs: 'em', htmlScale: '배' };
+function fmt(k, v) { return k === 'weight' ? String(v) : k === 'htmlScale' ? Math.round(v * 100) + '%' : k === 'size' || k === 'padX' || k === 'padY' ? v + 'px' : k === 'ls' || k === 'indent' || k === 'titleLs' || k === 'gap' || k === 'col' || k === 'cmLs' ? (+v).toFixed(2) + 'em' : (+v).toFixed(2); }
+const UNIT = { indent: 'em', titleLs: 'em', size: 'px', padX: 'px', padY: 'px', ls: 'em', gap: 'em', col: 'em', cmLs: 'em', htmlScale: '배' };
 let locked = !!localStorage.getItem('qt.lock');
 function setupNumbers() {                      // 슬라이더마다 숫자 입력 칸을 붙이고, 슬라이더가 있는 탭에는 잠금 버튼을 둔다
   for (const e of $$('input[type=range][data-set]')) {

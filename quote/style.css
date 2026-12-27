@@ -95,7 +95,9 @@ button { -webkit-tap-highlight-color: transparent; }
 .p-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; margin: 0 -.3em; padding: 0 .3em; }      /* 좌우로 살짝 나가는 형광펜이 잘리지 않게 */
 .p-body.center { justify-content: center; }
 .p-inner { flex: none; }
-.p-inner p { white-space: normal; position: relative; }
+.p-inner p { white-space: normal; position: relative; text-indent: var(--indent, 0); }
+.p-inner p:has(.lb.col) { text-indent: 0; }      /* 이름 칸이 붙은 대사 문단은 들여쓰지 않는다 */
+.p-inner p .lb, .p-inner p .cm, .p-inner p .chip, .p-inner p .tabm { text-indent: 0; }      /* 들여쓰기는 문단 첫 줄에만 */
 .page.justify .p-inner p { text-align: justify; }
 .page .lb.col { position: absolute; left: 0; top: 0; font-size: 1em; margin: 0; white-space: nowrap; }
 .p-credit { flex: none; padding-top: 1.2em; font-size: .62em; line-height: 1.4; color: var(--fg); text-align: right; white-space: pre-wrap; letter-spacing: 0; }
