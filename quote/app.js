@@ -317,7 +317,7 @@ function newPage(first) {
   const edge = set.titleMode === 'edge', fill = first && state.title.trim() && (edge || set.titleMode === 'fill') ? el('div', 'p-title fill' + (edge ? ' edge' : '')) : null;
   if (fill) {                                    // 꽉 채우기: 여백을 무시하고 장 위쪽 폭에 딱 맞는 크기로
     const sp = el('span', '', state.title.trim()); fill.append(sp); page.append(fill);
-    Object.assign(fill.style, { margin: `${-set.padY}px ${-set.padX}px ${set.padY}px`, fontFamily: TITLE_FONTS.find(f => f.id === set.titleFont)?.css || FONTS[0].css, fontWeight: set.titleWeight, letterSpacing: set.titleLs + 'em', fontSize: '100px' });
+    Object.assign(fill.style, { margin: `${-set.padY}px ${-set.padX}px ${set.size * 0.62 * 1.2}px`, fontFamily: TITLE_FONTS.find(f => f.id === set.titleFont)?.css || FONTS[0].css, fontWeight: set.titleWeight, letterSpacing: set.titleLs + 'em', fontSize: '100px' });
   } else if (first && state.title.trim()) page.append(el('div', 'p-title', state.title.trim()));
   const body = el('div', 'p-body' + (set.valign === 'center' ? ' center' : '')), inner = el('div', 'p-inner'), notes = el('div', 'p-notes');
   body.append(inner); page.append(body, notes);
