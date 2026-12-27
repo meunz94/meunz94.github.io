@@ -28,8 +28,8 @@ const TITLE_FONTS = [...FONTS,
 ];
 
 const TYPE_KEYS = ['font', 'size', 'weight', 'ls', 'lh', 'gap', 'cmLs'];
-const LAYOUT_KEYS = ['col', 'padX', 'padY', 'indent', 'titleMode', 'titleFont', 'titleWeight', 'titleLs', 'dLs', 'trLs', 'trLh'];      // 테마에 같이 담는 값: 이름 칸 너비·여백·들여쓰기·제목 설정 (담겨 있는 테마에서만 적용)
-const DEFAULT_SET = { dLs: 0, trLs: 0, trLh: 1.6, indent: 0, titleMode: 'normal', titleFont: 'pretendard', titleWeight: 100, titleLs: -0.02, charBreak: false, creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
+const LAYOUT_KEYS = ['col', 'padX', 'padY', 'indent', 'titleMode', 'titleFont', 'titleWeight', 'titleLs', 'dLh', 'trLs', 'trLh'];      // 테마에 같이 담는 값: 이름 칸 너비·여백·들여쓰기·제목 설정 (담겨 있는 테마에서만 적용)
+const DEFAULT_SET = { dLh: 1.8, trLs: 0, trLh: 1.6, indent: 0, titleMode: 'normal', titleFont: 'pretendard', titleWeight: 100, titleLs: -0.02, charBreak: false, creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
 
 /* 처음 한 번만 들어가는 기본값. 색·설명은 자리만 잡아둔 것이라 편집 화면에서 바꾸면 된다. */
 const SEED = () => ({
@@ -64,7 +64,9 @@ function crMigrate(st) {                        // 예전 '종류 선택' 크레
 crMigrate(state);
 if (state.set.pad != null && state.set.padX == null) state.set.padX = state.set.padY = state.set.pad;      // 예전 저장값(여백 하나) 옮기기
 if (state.set.label === false && !state.set.labelMode) state.set.labelMode = 'off';
-if (state.set.dLs == null && state.set.ls) { state.set.dLs = state.set.ls; state.set.trLs = +(state.set.ls / 0.72).toFixed(2); }
+if (state.set.trLs == null && state.set.ls) state.set.trLs = +(state.set.ls / 0.72).toFixed(2);      // 예전에는 번역 자간이 본문 자간을 따라갔다
+if (state.set.dLh == null && state.set.lh) state.set.dLh = state.set.lh;      // 대사 행간도 본문 행간을 따라가고 있었다
+delete state.set.dLs;
 state.set = Object.assign({}, DEFAULT_SET, state.set);
 function labelMigrate(s) {                     // 이름 라벨: 글자(col)·칩(chip)·책갈피(tab)·끔(off). 예전 '대사 앞'은 왼쪽 칸으로
   if (s.labelMode === 'inline') s.labelMode = 'col';
@@ -309,7 +311,7 @@ function newPage(first) {
   page.style.setProperty('--gap', set.gap + 'em');
   page.style.setProperty('--padx', set.padX + 'px');
   page.style.setProperty('--indent', set.indent + 'em');
-  page.style.setProperty('--dls', set.dLs + 'em'); page.style.setProperty('--trls', set.trLs + 'em'); page.style.setProperty('--trlh', set.trLh);
+  page.style.setProperty('--dlh', set.dLh); page.style.setProperty('--trls', set.trLs + 'em'); page.style.setProperty('--trlh', set.trLh);
   page.classList.toggle('tabmode', set.labelMode === 'tab');
   page.classList.toggle('charbreak', !!set.charBreak);
   page.style.setProperty('--bold', set.weight >= 600 ? 900 : 700);
@@ -738,8 +740,8 @@ async function runAI() {
 }
 
 /* ───────── 설정 화면 ───────── */
-function fmt(k, v) { return k === 'weight' ? String(v) : k === 'htmlScale' ? Math.round(v * 100) + '%' : k === 'size' || k === 'padX' || k === 'padY' ? v + 'px' : k === 'ls' || k === 'dLs' || k === 'trLs' || k === 'indent' || k === 'titleLs' || k === 'gap' || k === 'col' || k === 'cmLs' ? (+v).toFixed(2) + 'em' : (+v).toFixed(2); }
-const UNIT = { dLs: 'em', trLs: 'em', indent: 'em', titleLs: 'em', size: 'px', padX: 'px', padY: 'px', ls: 'em', gap: 'em', col: 'em', cmLs: 'em', htmlScale: '배' };
+function fmt(k, v) { return k === 'weight' ? String(v) : k === 'htmlScale' ? Math.round(v * 100) + '%' : k === 'size' || k === 'padX' || k === 'padY' ? v + 'px' : k === 'ls' || k === 'trLs' || k === 'indent' || k === 'titleLs' || k === 'gap' || k === 'col' || k === 'cmLs' ? (+v).toFixed(2) + 'em' : (+v).toFixed(2); }
+const UNIT = { trLs: 'em', indent: 'em', titleLs: 'em', size: 'px', padX: 'px', padY: 'px', ls: 'em', gap: 'em', col: 'em', cmLs: 'em', htmlScale: '배' };
 let locked = !!localStorage.getItem('qt.lock');
 function setupNumbers() {                      // 슬라이더마다 숫자 입력 칸을 붙이고, 슬라이더가 있는 탭에는 잠금 버튼을 둔다
   for (const e of $$('input[type=range][data-set]')) {
