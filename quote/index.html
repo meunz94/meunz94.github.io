@@ -10,8 +10,8 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Noto+Serif+KR:wght@300;400;500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=20261224e">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@100..900&family=Instrument+Serif&family=Cormorant+Garamond:wght@300..700&family=Hahmlet:wght@100..900&family=Noto+Sans+KR:wght@300;400;500;700;900&family=Noto+Serif+KR:wght@300;400;500;700;900&display=swap">
+<link rel="stylesheet" href="style.css?v=20261227a">
 </head>
 <body>
 
@@ -28,6 +28,7 @@
   <aside class="side">
     <nav class="tabs" id="tabs">
       <button data-tab="text" class="on">본문</button>
+      <button data-tab="title">제목</button>
       <button data-tab="theme">대사·크레딧</button>
       <button data-tab="type">서체</button>
       <button data-tab="size">레이아웃</button>
@@ -35,8 +36,7 @@
     </nav>
 
     <section class="panel on" data-panel="text">
-      <label class="f"><span>제목</span><input id="title" type="text"></label>
-      <label class="f"><span>본문</span><textarea id="text" rows="10" placeholder="로그를 붙여넣으세요"></textarea></label>
+      <div class="f"><span class="lbrow">본문 <button class="btn icon" id="textClear" type="button" title="본문 비우기"></button></span><textarea id="text" rows="10" placeholder="로그를 붙여넣으세요"></textarea></div>
       <div class="row">
         <button class="btn" id="paste">붙여넣기</button>
         <button class="btn primary" id="ai">AI 화자 분리</button>
@@ -44,6 +44,16 @@
       </div>
       <p id="aiMsg" class="msg"></p>
       <p class="help">미리보기에서 글자를 선택하면 형광펜·밑줄·설명(밑줄 아래 작은 글)·화자 지정 버튼이 나옵니다.<br>본문에 <code>^[내용]</code> 을 쓰면 그 자리에 번호가 붙고 내용은 아래 주석으로 내려갑니다.<br>본문에 <code>```html … ```</code> 로 감싼 HTML 은 그대로 그려집니다.<br>한 줄에 <code>===</code> 만 쓰면 그 자리에서 다음 장으로 넘깁니다.</p>
+    </section>
+
+    <section class="panel" data-panel="title">
+      <label class="f"><span>제목</span><input id="title" type="text"></label>
+      <label class="f"><span>제목 모양</span>
+        <select data-set="titleMode"><option value="normal">기본</option><option value="fill">위쪽 꽉 채우기</option><option value="edge">위쪽 꽉 채우기 — 여백 없이 딱 붙이기</option></select>
+      </label>
+      <label class="f titleFill"><span>제목 폰트</span><select data-set="titleFont" id="titleFont"></select></label>
+      <label class="f titleFill"><span>제목 굵기 <output></output></span><input type="range" data-set="titleWeight" min="100" max="900" step="100"></label>
+      <label class="f titleFill"><span>제목 자간 <output></output></span><input type="range" data-set="titleLs" min="-0.15" max="0.5" step="0.01"></label>
     </section>
 
     <section class="panel" data-panel="theme">
@@ -125,6 +135,6 @@
 
 <dialog id="dlg" class="dlg"><form method="dialog" id="dlgBody"></form></dialog>
 
-<script src="app.js?v=20261224e"></script>
+<script src="app.js?v=20261227a"></script>
 </body>
 </html>

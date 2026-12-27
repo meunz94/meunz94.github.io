@@ -87,6 +87,10 @@ button { -webkit-tap-highlight-color: transparent; }
 .page > * { position: relative; z-index: 1; }
 .page > .p-deco { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .p-space { flex: none; }
+.p-title.fill { font-size: 100px; line-height: .92; padding: .07em 0 0; text-align: center; white-space: nowrap; overflow: visible; }
+.p-title.fill span { display: inline-block; }
+.p-title.fill.edge { text-align: left; padding: 0; }
+.p-title .tbase { display: inline-block; width: 0; height: 0; }
 .p-title { font-weight: 700; font-size: 1.2em; line-height: 1.4; padding-bottom: .9em; flex: none; white-space: pre-wrap; }
 .p-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; margin: 0 -.3em; padding: 0 .3em; }      /* 좌우로 살짝 나가는 형광펜이 잘리지 않게 */
 .p-body.center { justify-content: center; }
@@ -196,3 +200,7 @@ body[data-pen]:not([data-pen=""]) .page { cursor: crosshair; }
 .page .tabm > span { color: var(--bg); }
 .page.tabmode .p-body { overflow-x: visible; overflow-y: clip; }      /* 책갈피가 장 왼쪽 끝까지 나가야 한다 */
 .page .chip > span { color: var(--bg); }
+
+.lbrow { display: flex; align-items: center; justify-content: space-between; }
+.btn.icon { min-height: 28px; padding: 0 6px; color: var(--ui-sub); } .btn.icon svg { display: block; }
+.titleFill[hidden] { display: none; }

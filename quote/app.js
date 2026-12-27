@@ -19,10 +19,17 @@ const FONTS = [
   { id: 'tangba', name: '탕바', css: "'Tangba', serif" },
   { id: 'limgul', name: '림굴', css: "'Limgul', sans-serif" },
 ];
+/* 제목 '꽉 채우기'에서만 쓰는 폰트 (본문 폰트도 고를 수 있다) */
+const TITLE_FONTS = [...FONTS,
+  { id: 'intertight', name: 'Inter Tight (영문)', css: "'Inter Tight', 'Pretendard', sans-serif" },
+  { id: 'instrument', name: 'Instrument Serif (영문)', css: "'Instrument Serif', 'Noto Serif KR', serif" },
+  { id: 'cormorant', name: 'Cormorant Garamond (영문)', css: "'Cormorant Garamond', 'Noto Serif KR', serif" },
+  { id: 'hahmlet', name: '함렛', css: "'Hahmlet', serif" },
+];
 
 const TYPE_KEYS = ['font', 'size', 'weight', 'ls', 'lh', 'gap', 'cmLs'];
 const LAYOUT_KEYS = ['col', 'padX', 'padY'];      // 테마에 같이 담는 값: 이름 칸 너비·여백 (담겨 있는 테마에서만 적용)
-const DEFAULT_SET = { charBreak: false, creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
+const DEFAULT_SET = { titleMode: 'normal', titleFont: 'pretendard', titleWeight: 100, titleLs: -0.02, charBreak: false, creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
 
 /* 처음 한 번만 들어가는 기본값. 색·설명은 자리만 잡아둔 것이라 편집 화면에서 바꾸면 된다. */
 const SEED = () => ({
@@ -64,6 +71,8 @@ function labelMigrate(s) {                     // 이름 라벨: 글자(col)·�
   delete s.chip;
 }
 labelMigrate(state.set);
+delete state.set.borderW; delete state.set.borderColor;
+if (!TITLE_FONTS.some(f => f.id === state.set.titleFont)) state.set.titleFont = 'pretendard';
 const set = state.set;
 
 /* ───────── 서버 ───────── */
@@ -125,6 +134,7 @@ function charColor(n) {
   return t.labels?.[c.id] || (t.dark ? c.dark : c.light);
 }
 
+function usePairCredit() { const c = curPair()?.cr; state.cr = { main: c?.main || '', sub: c?.sub || '' }; }      // 크레딧은 페어마다 기억한다
 function creditParts() {                      // [[글, 종류], ...] — 종류: 'b' 굵게(본문 색) / 's' 보통 굵기(보조 색)
   const m = state.cr.main.trim(), s = state.cr.sub.trim();
   return [[m, 'b'], [m && s && !set.creditTwo ? ' · ' : '', 's'], [s, 's']];      // 두 줄 쓰기: 가운뎃점 없이 줄을 나눈다
@@ -304,7 +314,11 @@ function newPage(first) {
     height: isAuto() ? 'auto' : fixedHeight() + 'px', padding: `${set.padY}px ${set.padX}px`, fontFamily: FONTS.find(f => f.id === set.font)?.css || FONTS[0].css,
     fontSize: set.size + 'px', fontWeight: set.weight, letterSpacing: set.ls + 'em', lineHeight: set.lh,
   });
-  if (first && state.title.trim()) page.append(el('div', 'p-title', state.title.trim()));
+  const edge = set.titleMode === 'edge', fill = first && state.title.trim() && (edge || set.titleMode === 'fill') ? el('div', 'p-title fill' + (edge ? ' edge' : '')) : null;
+  if (fill) {                                    // 꽉 채우기: 여백을 무시하고 장 위쪽 폭에 딱 맞는 크기로
+    const sp = el('span', '', state.title.trim()); fill.append(sp); page.append(fill);
+    Object.assign(fill.style, { margin: `${-set.padY}px ${-set.padX}px ${set.padY}px`, fontFamily: TITLE_FONTS.find(f => f.id === set.titleFont)?.css || FONTS[0].css, fontWeight: set.titleWeight, letterSpacing: set.titleLs + 'em', fontSize: '100px' });
+  } else if (first && state.title.trim()) page.append(el('div', 'p-title', state.title.trim()));
   const body = el('div', 'p-body' + (set.valign === 'center' ? ' center' : '')), inner = el('div', 'p-inner'), notes = el('div', 'p-notes');
   body.append(inner); page.append(body, notes);
   const parts = creditParts().filter(x => x[0]);
@@ -312,6 +326,16 @@ function newPage(first) {
   if (t.deco?.trim()) page.prepend(buildDeco(t.deco));
   const bar = el('div', 'pagebar');
   clip.append(page); wrap.append(clip, bar); stage.append(wrap);
+  if (fill && edge) {                            // 딱 붙이기: 글자의 실제 획이 위·좌·우 끝에 닿게 (획 크기는 캔버스로 잰다)
+    const sp = fill.firstChild, cs = getComputedStyle(fill), mc = (newPage.mc ||= document.createElement('canvas').getContext('2d'));
+    mc.font = `${cs.fontWeight} 100px ${cs.fontFamily}`;
+    const m = mc.measureText(sp.textContent), ink = m.actualBoundingBoxLeft + m.actualBoundingBoxRight + (graphemes(sp.textContent).length - 1) * set.titleLs * 100;      // 자간은 글자 사이마다 더해진다
+    if (ink > 0) {
+      const k = Math.min(8, W / ink), base = el('i', 'tbase');
+      fill.style.fontSize = 100 * k + 'px'; sp.style.marginLeft = m.actualBoundingBoxLeft * k + 'px'; sp.append(base);
+      fill.style.marginTop = -set.padY + (m.actualBoundingBoxAscent * k - (fill.offsetTop + base.offsetTop)) + 'px';
+    }
+  } else if (fill) { const sp = fill.firstChild, avail = W - 28, w = sp.offsetWidth; if (w) fill.style.fontSize = Math.max(10, Math.min(600, 100 * avail / w)) + 'px'; }
   if (t.decoSpace > 0) {                         // 꾸밈이 설 자리: 장 맨 아래에서 이 높이만큼은 본문·주석이 내려오지 않는다
     const credit = page.querySelector('.p-credit'), sp = el('div', 'p-space');
     sp.style.height = Math.max(0, t.decoSpace - set.padY - (credit?.offsetHeight || 0)) + 'px';
@@ -636,6 +660,7 @@ const LOCK_ICON = ICON('<rect x="5" y="11" width="14" height="9" rx="2"/><path d
 const UNLOCK_ICON = ICON('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>');
 const UL_ICON = ICON('<path d="M7 4v7a5 5 0 0 0 10 0V4"/><path d="M5 20h14"/>');
 const BOLD_ICON = ICON('<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7z"/><path d="M7 12h7a3.5 3.5 0 0 1 0 7H7z"/>');
+const TRASH_ICON = ICON('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>');
 const ERASE_ICON = ICON('<path d="M20 20H9l-5-5a2 2 0 0 1 0-2.8l8.4-8.4a2 2 0 0 1 2.8 0l5 5a2 2 0 0 1 0 2.8L13 19"/><path d="M8.5 9.5l6 6"/>');
 $('#undo').onclick = () => travel(-1); $('#redo').onclick = () => travel(1);
 let pen = null, pointerDown = false, penFolded = !!localStorage.getItem('qt.penFold');
@@ -710,8 +735,8 @@ async function runAI() {
 }
 
 /* ───────── 설정 화면 ───────── */
-function fmt(k, v) { return k === 'weight' ? String(v) : k === 'htmlScale' ? Math.round(v * 100) + '%' : k === 'size' || k === 'padX' || k === 'padY' ? v + 'px' : k === 'ls' || k === 'gap' || k === 'col' || k === 'cmLs' ? (+v).toFixed(2) + 'em' : (+v).toFixed(2); }
-const UNIT = { size: 'px', padX: 'px', padY: 'px', ls: 'em', gap: 'em', col: 'em', cmLs: 'em', htmlScale: '배' };
+function fmt(k, v) { return k === 'weight' ? String(v) : k === 'htmlScale' ? Math.round(v * 100) + '%' : k === 'size' || k === 'padX' || k === 'padY' ? v + 'px' : k === 'ls' || k === 'titleLs' || k === 'gap' || k === 'col' || k === 'cmLs' ? (+v).toFixed(2) + 'em' : (+v).toFixed(2); }
+const UNIT = { titleLs: 'em', size: 'px', padX: 'px', padY: 'px', ls: 'em', gap: 'em', col: 'em', cmLs: 'em', htmlScale: '배' };
 let locked = !!localStorage.getItem('qt.lock');
 function setupNumbers() {                      // 슬라이더마다 숫자 입력 칸을 붙이고, 슬라이더가 있는 탭에는 잠금 버튼을 둔다
   for (const e of $$('input[type=range][data-set]')) {
@@ -747,6 +772,7 @@ function syncControls() {
   for (const g of $$('[data-seg]')) for (const b of $$('button', g)) b.classList.toggle('on', b.dataset.v === String(set[g.dataset.seg]));
   $('#title').value = state.title; $('#text').value = state.text;
   $('#colRow').hidden = set.labelMode === 'off';
+  for (const e of $$('.titleFill')) e.hidden = set.titleMode === 'normal';
   syncCredit();
 }
 function syncCredit() { $('#crMain').value = state.cr.main; $('#crSub').value = state.cr.sub; }
@@ -760,6 +786,7 @@ function refresh() { renderPairTheme(); renderPenbar(); syncCredit(); layout(); 
 
 function bind() {
   setupNumbers();
+  $('#titleFont').innerHTML = TITLE_FONTS.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
   $('#font').innerHTML = FONTS.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
   $('#tabs').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -777,7 +804,9 @@ function bind() {
     set[g.dataset.seg] = b.dataset.v; syncControls(); layout(); saveState();
   };
   for (const k of ['title', 'text']) $('#' + k).addEventListener('input', e => { state[k] = e.target.value; relayout(); saveState(); });
-  for (const [id, k] of [['crMain', 'main'], ['crSub', 'sub']]) $('#' + id).oninput = e => { state.cr[k] = e.target.value; relayout(); saveState(); };
+  for (const [id, k] of [['crMain', 'main'], ['crSub', 'sub']]) $('#' + id).oninput = e => { state.cr[k] = e.target.value; curPair().cr = { ...state.cr }; saveStore(); relayout(); saveState(); };
+  $('#textClear').innerHTML = TRASH_ICON;
+  $('#textClear').onclick = () => { state.text = ''; state.ann = {}; syncControls(); layout(); saveState(); $('#text').focus(); };
   $('#typeReset').onclick = () => { applyThemeType(true); syncControls(); layout(); saveState(); };
   $('#paste').onclick = async () => {
     try { const t = await navigator.clipboard.readText(); if (t) { state.text = t; syncControls(); layout(); saveState(); } }
@@ -785,7 +814,7 @@ function bind() {
   };
   $('#ai').onclick = runAI;
   $('#clearAnn').onclick = () => { state.ann = {}; layout(); saveState(); };
-  $('#pair').onchange = e => { state.pairId = e.target.value; state.themeId = ''; applyThemeType(); syncControls(); refresh(); };
+  $('#pair').onchange = e => { state.pairId = e.target.value; state.themeId = ''; usePairCredit(); applyThemeType(); syncControls(); refresh(); };
   $('#themes').onclick = e => { const b = e.target.closest('.chip'); if (b) { state.themeId = b.dataset.id; applyThemeType(); syncControls(); refresh(); } };
   $('#pairEdit').onclick = () => editPair(curPair());
   $('#pairNew').onclick = () => editPair(null);
@@ -880,7 +909,7 @@ function editPair(pair) {
     if (act === 'addChar') return $('#chars').insertAdjacentHTML('beforeend', charForm({ id: uid(), name: '', aliases: '', desc: '', user: false, light: '#2f5fd0', dark: '#8fb4ff' }));
     if (act === 'delChar') return b.closest('.char').remove();
     if (act === 'autoHl') { const a = pairHl(readChars()); for (const m of ['light', 'dark']) for (const k of HL) $(`[name=hl-${m}-${k}]`, dlgBody).value = a[m][k]; hlTouched = true; return; }
-    if (act === 'copy') { const c = copyPair(p); state.pairId = c.id; state.themeId = ''; dlg.close(); saveStore(); applyThemeType(); syncControls(); refresh(); return editPair(c); }
+    if (act === 'copy') { const c = copyPair(p); state.pairId = c.id; state.themeId = ''; usePairCredit(); dlg.close(); saveStore(); applyThemeType(); syncControls(); refresh(); return editPair(c); }
     if (act === 'del') {
       if (!sure(b, '전용 테마까지 삭제 — 한 번 더 누르기')) return;
       store.pairs = store.pairs.filter(x => x.id !== p.id); store.themes = store.themes.filter(t => t.pair !== p.id);
@@ -893,6 +922,7 @@ function editPair(pair) {
       state.pairId = p.id;
     }
     if (!store.pairs.length) store.pairs = SEED().pairs.slice(0, 1);
+    if (isNew || !store.pairs.includes(p)) { state.pairId = curPair().id; usePairCredit(); }
     dlg.close(); saveStore(); refresh();
   });
 }
@@ -948,7 +978,9 @@ function takeShared() {                       // 안드로이드 공유 메뉴�
 }
 function start() {
   $('#login').hidden = true; $('#app').hidden = false;
-  takeShared(); bind(); syncControls(); refresh(); commit();
+  takeShared(); bind();
+  { const p = curPair(); if (p && !p.cr && (state.cr.main || state.cr.sub)) { p.cr = { ...state.cr }; saveStore(); } }      // 페어별 크레딧이 생기기 전에 쓰던 값은 지금 페어의 것으로
+  syncControls(); refresh(); commit();
   document.fonts?.ready.then(layout);
 }
 async function boot() {
