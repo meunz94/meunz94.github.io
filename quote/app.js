@@ -120,7 +120,7 @@ document.addEventListener('keydown', e => {
 
 /* ───────── 페어·테마 ───────── */
 const themeType = t => Object.assign(Object.fromEntries(TYPE_KEYS.map(k => [k, DEFAULT_SET[k]])), t?.type);
-function applyThemeType(force) { if (force || !set.keepType) Object.assign(set, themeType(curTheme())); }      // '서체 유지'를 켜면 테마를 바꿔도 색만 바뀐다
+function applyThemeType(force) { if (force || !set.keepType) { const t = curTheme(); Object.assign(set, themeType(t)); if (t?.title) state.title = t.title; } }      // '서체 유지'를 켜면 테마를 바꿔도 색만 바뀐다
 const curPair = () => store.pairs.find(p => p.id === state.pairId) || store.pairs[0];
 const themesFor = p => store.themes.filter(t => !t.pair || t.pair === p?.id);      // 공용 테마는 모든 페어가 함께 쓰고, 전용 테마만 페어마다 다르다
 function curTheme() {
@@ -129,7 +129,7 @@ function curTheme() {
 }
 const HL = ['h1', 'h2', 'h3'];
 function hlColor(k, t = curTheme(), p = curPair()) {      // 공용 테마의 형광펜 색은 페어마다 따로 (전용 테마는 테마의 색 그대로)
-  return (!t.pair && p?.hl?.[t.dark ? 'dark' : 'light']?.[k]) || t[k];
+  return ((!t.pair || t.pairHl) && p?.hl?.[t.dark ? 'dark' : 'light']?.[k]) || t[k];      // 전용 테마도 '페어 형광펜 색 쓰기'를 켜면 페어의 색
 }
 function charColor(n) {
   const c = curPair()?.chars[n - 1], t = curTheme();
@@ -943,6 +943,7 @@ function editTheme(theme) {
     <label class="f"><span>쓰는 곳</span><select name="scope"><option value="">공용 (모든 페어)</option>${store.pairs.map(p => `<option value="${esc(p.id)}"${p.id === t.pair ? ' selected' : ''}>${esc(p.name)} 전용</option>`).join('')}</select></label>
     <label class="ck"><input type="checkbox" name="dark"${t.dark ? ' checked' : ''}> 어두운 배경 (이름 라벨에 어두운 배경용 색 사용)</label>
     <div class="colors">${THEME_COLORS.map(([k, n]) => `<label>${n}<input type="color" name="${k}" value="${esc(t[k])}"></label>`).join('')}</div>
+    <label class="ck"><input type="checkbox" name="pairHl"${t.pairHl ? ' checked' : ''}> 전용 테마에서도 페어별 형광펜 색 쓰기 (공용 테마와 같은 색)</label>
     ${t.pair ? '' : '<p class="help">공용 테마의 형광펜 색은 페어마다 따로 정합니다(페어 편집). 여기 형광펜 색은 페어가 따로 정하지 않았을 때만 쓰입니다.</p>'}
     <div class="f"><span>배경 꾸밈 (HTML)</span><textarea name="deco" rows="4" spellcheck="false" placeholder="<style>…</style><div>…</div>">${esc(t.deco || '')}</textarea>
       <p class="help">장 전체를 덮는 층에 글 뒤로 그려집니다. 색은 <code>var(--fg)</code> <code>var(--sub)</code> <code>var(--h1)</code> 처럼 테마 색을 쓸 수 있습니다. 바깥 주소의 이미지·웹폰트는 저장한 이미지에 나오지 않습니다.</p>
@@ -965,8 +966,10 @@ function editTheme(theme) {
       t.name = $('[name=tname]', dlgBody).value.trim() || '이름 없음';
       t.pair = $('[name=scope]', dlgBody).value || null;
       t.dark = $('[name=dark]', dlgBody).checked;
+      t.pairHl = $('[name=pairHl]', dlgBody).checked;
       for (const [k] of THEME_COLORS) t[k] = $(`[name=${k}]`, dlgBody).value;
       t.type = $('[name=takeType]', dlgBody).checked ? Object.fromEntries([...TYPE_KEYS, ...LAYOUT_KEYS].map(k => [k, set[k]])) : ty;
+      if ($('[name=takeType]', dlgBody).checked) { if (state.title.trim()) t.title = state.title; else delete t.title; }      // 제목 문구도 있으면 같이 담는다
       t.deco = $('[name=deco]', dlgBody).value.trim();
       t.decoSpace = Math.min(800, Math.max(0, +$('[name=decoSpace]', dlgBody).value || 0));
       t.labels = {};
