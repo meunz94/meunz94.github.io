@@ -308,6 +308,7 @@ function newPage(first) {
   for (const k of ['bg', 'fg', 'sub', 'ul']) page.style.setProperty('--' + k, t[k]);
   for (const k of HL) page.style.setProperty('--' + k, hlColor(k, t));
   page.style.setProperty('--alt', t.alt || t.sub);
+  page.style.setProperty('--tc', t.tc || t.fg);
   page.style.setProperty('--gap', set.gap + 'em');
   page.style.setProperty('--padx', set.padX + 'px');
   page.style.setProperty('--indent', set.indent + 'em');
@@ -931,11 +932,11 @@ function editPair(pair) {
     dlg.close(); saveStore(); refresh();
   });
 }
-const THEME_COLORS = [['bg', '배경'], ['fg', '본문 글자'], ['sub', '보조 글자 (크레딧·번역·주석)'], ['alt', '괄호·작은따옴표 글자'], ['h1', '형광펜 1'], ['h2', '형광펜 2'], ['h3', '형광펜 3'], ['ul', '밑줄']];
+const THEME_COLORS = [['bg', '배경'], ['fg', '본문 글자'], ['tc', '제목 글자'], ['sub', '보조 글자 (크레딧·번역·주석)'], ['alt', '괄호·작은따옴표 글자'], ['h1', '형광펜 1'], ['h2', '형광펜 2'], ['h3', '형광펜 3'], ['ul', '밑줄']];
 function editTheme(theme) {
   const isNew = !theme, base = curTheme();
   const t = theme || { ...base, id: uid(), name: '', pair: curPair().id, labels: {} };
-  t.alt ||= t.sub;
+  t.alt ||= t.sub; t.tc ||= t.fg;
   const ty = themeType(t), tyText = x => `${FONTS.find(f => f.id === x.font)?.name} · ${x.size}px · 자간 ${x.ls} · 행간 ${x.lh} · 문단 ${x.gap}` + (x.padX == null ? '' : ` · 이름 칸 ${x.col} · 여백 가로 ${x.padX} 상하 ${x.padY}`);
   const owner = store.pairs.find(p => p.id === t.pair);
   openDlg(`<h2>${isNew ? '새 테마' : '테마 편집'}</h2>

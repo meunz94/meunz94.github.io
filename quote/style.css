@@ -91,7 +91,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .p-title.fill span { display: inline-block; }
 .p-title.fill.edge { text-align: left; padding: 0; }
 .p-title .tbase { display: inline-block; width: 0; height: 0; }
-.p-title { font-weight: 700; font-size: 1.2em; line-height: 1.4; padding-bottom: .9em; flex: none; white-space: pre-wrap; }
+.p-title { color: var(--tc, var(--fg)); font-weight: 700; font-size: 1.2em; line-height: 1.4; padding-bottom: .9em; flex: none; white-space: pre-wrap; }
 .p-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; margin: 0 -.3em; padding: 0 .3em; }      /* 좌우로 살짝 나가는 형광펜이 잘리지 않게 */
 .p-body.center { justify-content: center; }
 .p-inner { flex: none; }
