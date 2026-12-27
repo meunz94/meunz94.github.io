@@ -112,11 +112,13 @@ button { -webkit-tap-highlight-color: transparent; }
 .page .blk + .blk { margin-top: calc(var(--gap) * .5); }
 .page .blk.tr { margin-top: .15em; }
 .page .blk.orig, .page span.orig { font-weight: 700; }
-.page .tr { font-size: .72em; line-height: 1.6; color: var(--sub); font-weight: 400; }
+.page .blk.d { letter-spacing: var(--dls, 0em); }
+.page .tr, .page .blk.tr { font-size: .72em; line-height: var(--trlh, 1.6); letter-spacing: var(--trls, 0em); color: var(--sub); font-weight: 400; }
 .page .blk.tr .tr { font-size: 1em; }
 .page .b { font-weight: var(--bold); }
 .page .htmlblk { display: block; }
 .page .alt { color: var(--alt); }
+.page .tr.alt, .page .blk.tr .alt { color: var(--sub); }      /* 번역 줄은 괄호도 같은 색 */
 .page .cjk { word-break: normal; line-break: strict; }
 .page.charbreak { word-break: normal; line-break: strict; }      /* 글자 단위 줄바꿈: 한글은 글자마다, 영문 단어는 그대로 */
 .page .fn { font-size: .55em; vertical-align: super; line-height: 0; color: var(--sub); margin-left: .1em; letter-spacing: 0; }
