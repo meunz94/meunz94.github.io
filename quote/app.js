@@ -121,6 +121,33 @@ document.addEventListener('keydown', e => {
 /* ───────── 페어·테마 ───────── */
 const themeType = t => Object.assign(Object.fromEntries(TYPE_KEYS.map(k => [k, DEFAULT_SET[k]])), t?.type);
 function applyThemeType(force) { if (force || !set.keepType) { const t = curTheme(); Object.assign(set, themeType(t)); if (t?.title) state.title = t.title; } }      // '서체 유지'를 켜면 테마를 바꿔도 색만 바뀐다
+/* 페어(홈) = vance.zip 의 페어. 그 아래에 인물 묶음(store.pairs — 인물 이름·형광펜 색·크레딧·전용 테마를 가진 단위)을 여러 개 둔다.
+   '' 는 기타. 목록은 vance.zip 이 글을 넘길 때마다 알려 주는 것으로 고쳐 쓴다. */
+const HOMES = () => [{ id: 'by', name: 'LIMBIC SYSTEM' }, { id: 'kizu', name: 'KISS ME THIS IS ME' }, { id: 'llm', name: 'LOVE-LIKE-MARS' }, { id: 'wiu', name: 'THIS WORLD IS UNFAIR' }, { id: 'har', name: 'THE HERO HAS ALREADY RETURNED' }, { id: 'gp', name: 'The DIASPORA!' }];
+const guessHome = name => /^변연/.test(name) || /밴스|블랑/.test(name) ? 'by' : /`P|디아스포라|DIASPORA/i.test(name) ? 'gp' : /키즈|키요시|이즈미/.test(name) ? 'kizu' : '';
+function migrateStore() {                      // 예전 저장값(페어만 있던 것) → 홈 + 인물 묶음. 바뀐 것이 있으면 true
+  let changed = false;
+  if (!Array.isArray(store.homes)) { store.homes = HOMES(); changed = true; }
+  for (const p of store.pairs) if (typeof p.home !== 'string') { p.home = guessHome(p.name || ''); changed = true; }
+  return changed;
+}
+const homeName = id => store.homes.find(h => h.id === id)?.name || '기타';
+const castsOf = home => store.pairs.filter(p => (store.homes.some(h => h.id === p.home) ? p.home : '') === home);
+function newCast(home, chars) {                // 그 홈의 첫 인물 묶음: vance.zip 이 알려 준 인물이 있으면 그 이름·색으로
+  const base = [{ light: '#2f5fd0', dark: '#8fb4ff' }, { light: '#b8457a', dark: '#f2a3c4' }];
+  const list = (chars?.length ? chars : [{}, {}]).map((c, i) => ({ id: uid(), name: String(c.name || ''), aliases: String(c.aliases || ''), desc: String(c.desc || ''), user: chars?.length ? i === chars.length - 1 && chars.length > 1 : i === 1, light: c.light || base[i % 2].light, dark: c.dark || base[i % 2].dark }));
+  const p = { id: uid(), name: homeName(home), home, chars: list };
+  p.hl = pairHl(p.chars);
+  store.pairs.push(p);
+  return p;
+}
+function useHome(home, chars) {                // 그 홈의 인물 묶음으로 바꾼다 (없으면 하나 만든다). 만들었으면 true
+  if ((curPair()?.home || '') === home && castsOf(home).includes(curPair())) return false;
+  let made = false, p = castsOf(home)[0];
+  if (!p) { p = newCast(home, chars); made = true; saveStore(); }
+  state.pairId = p.id; state.themeId = ''; usePairCredit(); applyThemeType();
+  return made;
+}
 const curPair = () => store.pairs.find(p => p.id === state.pairId) || store.pairs[0];
 const themesFor = p => store.themes.filter(t => !t.pair || t.pair === p?.id);      // 공용 테마는 모든 페어가 함께 쓰고, 전용 테마만 페어마다 다르다
 function curTheme() {
@@ -804,7 +831,9 @@ function syncControls() {
 function syncCredit() { $('#crMain').value = state.cr.main; $('#crSub').value = state.cr.sub; }
 function renderPairTheme() {
   const p = curPair(); state.pairId = p.id;
-  $('#pair').innerHTML = store.pairs.map(x => `<option value="${esc(x.id)}"${x.id === p.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  const home = store.homes.some(h => h.id === p.home) ? p.home : '';
+  $('#home').innerHTML = [...store.homes, { id: '', name: '기타' }].map(h => `<option value="${esc(h.id)}"${h.id === home ? ' selected' : ''}>${esc(h.name)}</option>`).join('');
+  $('#pair').innerHTML = castsOf(home).map(x => `<option value="${esc(x.id)}"${x.id === p.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   const t = curTheme(); state.themeId = t.id;
   $('#themes').innerHTML = themesFor(p).map(x => `<button class="chip${x.id === t.id ? ' on' : ''}" data-id="${esc(x.id)}"><i style="background:${esc(x.bg)}"></i>${esc(x.name)}${x.pair ? ' <small>전용</small>' : ''}</button>`).join('');
 }
@@ -842,6 +871,7 @@ function bind() {
   $('#clearAnn').onclick = () => { state.ann = {}; layout(); saveState(); };
   $('#pair').onchange = e => { state.pairId = e.target.value; state.themeId = ''; usePairCredit(); applyThemeType(); syncControls(); refresh(); };
   $('#themes').onclick = e => { const b = e.target.closest('.chip'); if (b) { state.themeId = b.dataset.id; applyThemeType(); syncControls(); refresh(); } };
+  $('#home').onchange = e => { const made = useHome(e.target.value); syncControls(); refresh(); if (made) editPair(curPair()); };      // 인물 묶음이 없던 홈이면 하나 만들어 바로 편집 창을 연다
   $('#pairEdit').onclick = () => editPair(curPair());
   $('#pairNew').onclick = () => editPair(null);
   $('#themeEdit').onclick = () => editTheme(curTheme());
@@ -920,16 +950,17 @@ function editPair(pair) {
   const hl = { light: baseHl(false), dark: baseHl(true) };
   let hlTouched = false;
   const readChars = () => $$('.char', dlgBody).map(c => ({ id: c.dataset.id, name: $('[name=name]', c).value.trim(), aliases: $('[name=aliases]', c).value.trim(), desc: $('[name=desc]', c).value.trim(), user: $('[name=user]', c).checked, light: $('[name=light]', c).value, dark: $('[name=dark]', c).value }));
-  const p = pair || { id: uid(), name: '', chars: [{ id: uid(), name: '', aliases: '', desc: '', user: false, light: '#2f5fd0', dark: '#8fb4ff' }, { id: uid(), name: '', aliases: '', desc: '', user: true, light: '#b8457a', dark: '#f2a3c4' }] };
-  openDlg(`<h2>${isNew ? '새 페어' : '페어 편집'}</h2>
-    <label class="f"><span>페어 이름</span><input type="text" name="pname" value="${esc(p.name)}"></label>
+  const p = pair || { id: uid(), name: '', home: curPair()?.home || '', chars: [{ id: uid(), name: '', aliases: '', desc: '', user: false, light: '#2f5fd0', dark: '#8fb4ff' }, { id: uid(), name: '', aliases: '', desc: '', user: true, light: '#b8457a', dark: '#f2a3c4' }] };
+  openDlg(`<h2>${isNew ? '새 인물 묶음' : '인물 묶음 편집'}</h2>
+    <label class="f"><span>페어</span><select name="phome">${[...store.homes, { id: '', name: '기타' }].map(h => `<option value="${esc(h.id)}"${h.id === (store.homes.some(x => x.id === p.home) ? p.home : '') ? ' selected' : ''}>${esc(h.name)}</option>`).join('')}</select></label>
+    <label class="f"><span>인물 묶음 이름</span><input type="text" name="pname" value="${esc(p.name)}"></label>
     <div id="chars" style="display:grid;gap:10px">${p.chars.map(charForm).join('')}</div>
     <button class="btn" data-act="addChar">인물 추가</button>
-    <div class="f"><span>형광펜 색 (공용 테마에서 이 페어만 쓰는 색)</span>
+    <div class="f"><span>형광펜 색 (공용 테마에서 이 인물 묶음만 쓰는 색)</span>
       ${[['light', '밝은 배경'], ['dark', '어두운 배경']].map(([m, n]) => `<div class="colors">${HL.map((k, i) => `<label>${n} ${i + 1}<input type="color" name="hl-${m}-${k}" value="${esc(hl[m][k])}"></label>`).join('')}</div>`).join('')}
       <div class="row"><button class="btn" data-act="autoHl">인물 색에서 뽑기</button></div>
       <p class="help">${isNew ? '그대로 두면 저장할 때 인물 색에서 자동으로 뽑습니다.' : '전용 테마에서는 그 테마에 정한 색을 씁니다.'}</p></div>
-    <div class="foot">${isNew ? '' : '<button class="btn danger" data-act="del">페어 삭제</button><button class="btn" data-act="copy">페어 복사</button>'}<button class="btn" data-act="cancel">취소</button><button class="btn primary" data-act="save">저장</button></div>`,
+    <div class="foot">${isNew ? '' : '<button class="btn danger" data-act="del">인물 묶음 삭제</button><button class="btn" data-act="copy">복사</button>'}<button class="btn" data-act="cancel">취소</button><button class="btn primary" data-act="save">저장</button></div>`,
   (act, b) => {
     if (act === 'cancel') return dlg.close();
     if (act === 'addChar') return $('#chars').insertAdjacentHTML('beforeend', charForm({ id: uid(), name: '', aliases: '', desc: '', user: false, light: '#2f5fd0', dark: '#8fb4ff' }));
@@ -941,13 +972,14 @@ function editPair(pair) {
       store.pairs = store.pairs.filter(x => x.id !== p.id); store.themes = store.themes.filter(t => t.pair !== p.id);
     } else {
       p.name = $('[name=pname]', dlgBody).value.trim() || '이름 없음';
+      p.home = $('[name=phome]', dlgBody).value;
       p.chars = readChars();
       const picked = Object.fromEntries(['light', 'dark'].map(m => [m, Object.fromEntries(HL.map(k => [k, $(`[name=hl-${m}-${k}]`, dlgBody).value]))]));
       p.hl = isNew && !hlTouched && JSON.stringify(picked) === JSON.stringify(hl) ? pairHl(p.chars) : picked;
       if (isNew) { store.pairs.push(p); state.themeId = ''; }
       state.pairId = p.id;
     }
-    if (!store.pairs.length) store.pairs = SEED().pairs.slice(0, 1);
+    if (!store.pairs.length) newCast('');
     if (isNew || !store.pairs.includes(p)) { state.pairId = curPair().id; usePairCredit(); }
     dlg.close(); saveStore(); refresh();
   });
@@ -961,11 +993,11 @@ function editTheme(theme) {
   const owner = store.pairs.find(p => p.id === t.pair);
   openDlg(`<h2>${isNew ? '새 테마' : '테마 편집'}</h2>
     <label class="f"><span>테마 이름</span><input type="text" name="tname" value="${esc(t.name)}"></label>
-    <label class="f"><span>쓰는 곳</span><select name="scope"><option value="">공용 (모든 페어)</option>${store.pairs.map(p => `<option value="${esc(p.id)}"${p.id === t.pair ? ' selected' : ''}>${esc(p.name)} 전용</option>`).join('')}</select></label>
+    <label class="f"><span>쓰는 곳</span><select name="scope"><option value="">공용 (모든 인물 묶음)</option>${store.pairs.map(p => `<option value="${esc(p.id)}"${p.id === t.pair ? ' selected' : ''}>${esc(p.name)} 전용</option>`).join('')}</select></label>
     <label class="ck"><input type="checkbox" name="dark"${t.dark ? ' checked' : ''}> 어두운 배경 (이름 라벨에 어두운 배경용 색 사용)</label>
     <div class="colors">${THEME_COLORS.map(([k, n]) => `<label>${n}<input type="color" name="${k}" value="${esc(t[k])}"></label>`).join('')}</div>
-    <label class="ck"><input type="checkbox" name="pairHl"${t.pairHl ? ' checked' : ''}> 전용 테마에서도 페어별 형광펜 색 쓰기 (공용 테마와 같은 색)</label>
-    ${t.pair ? '' : '<p class="help">공용 테마의 형광펜 색은 페어마다 따로 정합니다(페어 편집). 여기 형광펜 색은 페어가 따로 정하지 않았을 때만 쓰입니다.</p>'}
+    <label class="ck"><input type="checkbox" name="pairHl"${t.pairHl ? ' checked' : ''}> 전용 테마에서도 인물 묶음의 형광펜 색 쓰기 (공용 테마와 같은 색)</label>
+    ${t.pair ? '' : '<p class="help">공용 테마의 형광펜 색은 인물 묶음마다 따로 정합니다(인물 묶음 편집). 여기 형광펜 색은 인물 묶음이 따로 정하지 않았을 때만 쓰입니다.</p>'}
     <div class="f"><span>배경 꾸밈 (HTML)</span><textarea name="deco" rows="4" spellcheck="false" placeholder="<style>…</style><div>…</div>">${esc(t.deco || '')}</textarea>
       <p class="help">장 전체를 덮는 층에 글 뒤로 그려집니다. 색은 <code>var(--fg)</code> <code>var(--sub)</code> <code>var(--h1)</code> 처럼 테마 색을 쓸 수 있습니다. 바깥 주소의 이미지·웹폰트는 저장한 이미지에 나오지 않습니다.</p>
       <label class="row">장 아래에 비워 둘 높이 <input class="num" type="number" name="decoSpace" min="0" max="800" value="${+t.decoSpace || 0}"> px</label></div>
@@ -1009,12 +1041,32 @@ function takeShared() {                       // 안드로이드 공유 메뉴�
   state.text = t; state.ann = {};
   history.replaceState(null, '', location.pathname);
 }
-function takeIncoming() {                     // 로그 사이트에서 드래그해 넘긴 글 (같은 주소라 localStorage 로 받는다)
+function useIncoming(d) {                     // 로그 사이트에서 드래그해 넘긴 글을 본문으로
+  state.text = d.text; state.ann = {};
+  if (Array.isArray(d.homes) && d.homes.length) {      // vance.zip 의 지금 페어 목록으로 고쳐 쓴다
+    const homes = d.homes.filter(h => h && typeof h.id === 'string' && h.id).map(h => ({ id: h.id.slice(0, 40), name: String(h.name || h.id).slice(0, 80) }));
+    if (homes.length && JSON.stringify(homes) !== JSON.stringify(store.homes)) { store.homes = homes; saveStore(); }
+  }
+  if (typeof d.pairId !== 'string') return;
+  if (store.pairs.some(p => p.id === d.pairId)) { if (d.pairId !== state.pairId) { state.pairId = d.pairId; state.themeId = ''; usePairCredit(); applyThemeType(); } }      // 예전 방식: 인물 묶음 id
+  else if (!d.pairId || store.homes.some(h => h.id === d.pairId)) useHome(d.pairId, Array.isArray(d.chars) ? d.chars : null);
+}
+function takeIncoming() {                     // 같은 주소에서 넘긴 글은 localStorage 로 받는다
   let d; try { d = JSON.parse(localStorage.getItem('qt.incoming')); } catch {}
   localStorage.removeItem('qt.incoming');
-  if (!d?.text || Date.now() - d.at > 60000) return;
-  state.text = d.text; state.ann = {};
-  if (d.pairId && store.pairs.some(p => p.id === d.pairId) && d.pairId !== state.pairId) { state.pairId = d.pairId; state.themeId = ''; usePairCredit(); applyThemeType(); }
+  if (d?.text && Date.now() - d.at <= 60000) useIncoming(d);
+}
+/* 다른 주소(vance.zip 의 로그 백업)에서 이 창을 열었으면, 준비됐다고 알리고 글을 메시지로 받는다 */
+const INCOMING_FROM = ['https://vance.zip', ...(/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? [`http://localhost:${location.port}`, `http://127.0.0.1:${location.port}`, 'http://localhost:5173'] : [])].filter(o => o !== location.origin);
+function listenIncoming() {
+  if (!window.opener) return;
+  addEventListener('message', e => {
+    if (!INCOMING_FROM.includes(e.origin) || e.data?.type !== 'qt-incoming' || typeof e.data.text !== 'string' || !e.data.text.trim()) return;
+    useIncoming({ text: e.data.text, pairId: e.data.pairId, homes: e.data.homes, chars: e.data.chars });
+    syncControls(); refresh(); commit();
+    e.source?.postMessage({ type: 'qt-taken', length: state.text.length, pairId: state.pairId }, e.origin);
+  });
+  for (const o of INCOMING_FROM) { try { window.opener.postMessage({ type: 'qt-ready' }, o); } catch {} }
 }
 function start() {
   $('#login').hidden = true; $('#app').hidden = false;
@@ -1022,6 +1074,7 @@ function start() {
   { const p = curPair(); if (p && !p.cr && (state.cr.main || state.cr.sub)) { p.cr = { ...state.cr }; saveStore(); } }      // 페어별 크레딧이 생기기 전에 쓰던 값은 지금 페어의 것으로
   syncControls(); refresh(); commit();
   document.fonts?.ready.then(layout);
+  listenIncoming();
 }
 async function boot() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -1036,9 +1089,11 @@ async function boot() {
     const d = await api('store');
     if (d.store) { store = d.store; localStorage.setItem('qt.store', JSON.stringify(store)); }
     else { store = store || SEED(); saveStore(); }
+    if (migrateStore()) saveStore();
   } catch (e) {
     if (e.status === 401) { localStorage.removeItem('qt.token'); $('#login').hidden = false; return; }
-    if (!store) { $('#login').hidden = false; $('#loginMsg').textContent = '서버에 연결할 수 없습니다.'; return; }   // 서버가 꺼져 있어도 저장해 둔 값으로 연다
+    if (!store) { $('#login').hidden = false; $('#loginMsg').textContent = '서버에 연결할 수 없습니다.'; return; }
+    migrateStore();   // 서버가 꺼져 있어도 저장해 둔 값으로 연다
   }
   start();
 }
