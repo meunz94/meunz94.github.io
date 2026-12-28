@@ -28,8 +28,8 @@ const TITLE_FONTS = [...FONTS,
 ];
 
 const TYPE_KEYS = ['font', 'size', 'weight', 'ls', 'lh', 'gap', 'cmLs'];
-const LAYOUT_KEYS = ['col', 'padX', 'padY', 'indent', 'titleMode', 'titleFont', 'titleWeight', 'titleLs', 'dLh', 'trLs', 'trLh', 'justify', 'charBreak', 'labelMode', 'dcolor', 'star', 'quote', 'creditTwo', 'creditAlign', 'ratio', 'valign', 'scale', 'htmlScale'];      // 테마에 같이 담는 값: 이름 칸 너비·여백·들여쓰기·제목 설정 (담겨 있는 테마에서만 적용)
-const DEFAULT_SET = { dLh: 1.8, trLs: 0, trLh: 1.6, indent: 0, titleMode: 'normal', titleFont: 'pretendard', titleWeight: 100, titleLs: -0.02, charBreak: false, creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
+const LAYOUT_KEYS = ['col', 'padX', 'padY', 'indent', 'titleMode', 'titleFont', 'titleWeight', 'titleLs', 'dLh', 'trLs', 'trLh', 'cmSize', 'cmWeight', 'justify', 'charBreak', 'labelMode', 'dcolor', 'star', 'quote', 'creditTwo', 'creditAlign', 'ratio', 'valign', 'scale', 'htmlScale'];      // 테마에 같이 담는 값: 이름 칸 너비·여백·들여쓰기·제목 설정 (담겨 있는 테마에서만 적용)
+const DEFAULT_SET = { cmSize: 0.5, cmWeight: 400, dLh: 1.8, trLs: 0, trLh: 1.6, indent: 0, titleMode: 'normal', titleFont: 'pretendard', titleWeight: 100, titleLs: -0.02, charBreak: false, creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
 
 /* 처음 한 번만 들어가는 기본값. 색·설명은 자리만 잡아둔 것이라 편집 화면에서 바꾸면 된다. */
 const SEED = () => ({
@@ -204,7 +204,18 @@ function buildPara(it, from = 0, to = it.text.length) {
   const opened = new Set();
   for (let k = 0; k < from; k++) if (kind(k) === 'd') lastSpeaker = segs[seg[k]][2];
   const extra = (cls, text, color, tag = 'span') => { const s = el(tag, cls, text); s.dataset.x = '1'; if (color) s.style.color = color; (ruby || box).append(s); return s; };
-  const endRuby = () => { if (ruby) { const rt = el('span', 'cmt', marks[rubyCm - 1][3]); rt.dataset.x = '1'; rt.style.marginTop = cmShift + 'px'; rt.style.marginBottom = cmBottom + 'px'; rt.style.letterSpacing = set.cmLs + 'em'; ruby.append(rt); ruby = null; rubyCm = 0; } };
+  const endRuby = () => {                        // 밑줄 설명: 밑줄 친 글은 그대로 흐르게 두고, 마지막 낱말만 묶어서 그 아래에 설명을 단다 (여러 줄에 걸쳐도 문단이 끊기지 않는다)
+    if (!ruby) return;
+    const last = ruby.lastChild, tail = el('span', 'cm'), tx = last.textContent, cut = tx.replace(/\s+$/, '').search(/\S+$/);
+    if (cut > 0) {
+      const t2 = last.cloneNode(false); t2.textContent = tx.slice(cut); t2.dataset.o = +last.dataset.o + cut;
+      t2.classList.remove('us', 'hs', 'xs'); if (!t2.classList.contains('ue') && !t2.classList.contains('he')) t2.classList.remove('xe');
+      last.textContent = tx.slice(0, cut); last.classList.remove('ue', 'he', 'xe');
+      tail.append(t2);
+    } else tail.append(last);
+    const rt = el('span', 'cmt', marks[rubyCm - 1][3]); rt.dataset.x = '1'; rt.style.marginTop = cmShift + 'px'; rt.style.marginBottom = cmBottom + 'px'; rt.style.letterSpacing = set.cmLs + 'em';
+    tail.append(rt); ruby.append(tail); ruby = null; rubyCm = 0;
+  };
   const blank = i => hide[i] || /\s/.test(t[i]);
   let i = from;
   while (i < to) {
@@ -242,7 +253,7 @@ function buildPara(it, from = 0, to = it.text.length) {
       const cls = [hl[i] ? 'h' + hl[i] : '', ul[i] ? 'ul' : '', bd[i] ? 'b' : '', hs ? 'hs' : '', he ? 'he' : '', us ? 'us' : '', ue ? 'ue' : '', hs || us ? 'xs' : '', he || ue ? 'xe' : '', alt[i] ? 'alt' : '', kd === 't' ? 'tr' : '', /[\u3040-\u30ff\u4e00-\u9fff]/.test(t.slice(i, j)) ? 'cjk' : '', !colMode && kd === 'd' && hasTrans(si) ? 'orig' : ''].filter(Boolean).join(' ');
       const sp = el('span', cls, t.slice(i, j)); sp.dataset.o = i;
       if (set.dcolor && color) sp.style.color = color;
-      if (cm[i] !== rubyCm) { endRuby(); if (cm[i]) { ruby = el('span', 'cm'); box.append(ruby); rubyCm = cm[i]; } }
+      if (cm[i] !== rubyCm) { endRuby(); if (cm[i]) { ruby = el('span', 'cmw'); box.append(ruby); rubyCm = cm[i]; } }
       (ruby || box).append(sp);
       i = j;
     } else i++;
@@ -312,6 +323,7 @@ function newPage(first) {
   page.style.setProperty('--gap', set.gap + 'em');
   page.style.setProperty('--padx', set.padX + 'px');
   page.style.setProperty('--indent', set.indent + 'em');
+  page.style.setProperty('--cmfs', set.cmSize + 'em'); page.style.setProperty('--cmfw', set.cmWeight);
   page.style.setProperty('--dlh', set.dLh); page.style.setProperty('--trls', set.trLs + 'em'); page.style.setProperty('--trlh', set.trLh);
   page.classList.toggle('tabmode', set.labelMode === 'tab');
   page.classList.toggle('charbreak', !!set.charBreak);
@@ -363,7 +375,7 @@ function layout() {
   if (!store || $('#app').hidden) return;
   colPx = set.col * set.size;
   {                                             // 밑줄 아래 설명: 밑줄과의 거리는 고정, 아랫줄에 닿을 때만 그 줄의 높이를 필요한 만큼 늘린다
-    const s = set.size, lead = (set.lh - contentArea()) * s, gap = 0.19 * s, clear = 0.12 * s, ch = 0.5 * s * 1.3;
+    const s = set.size, lead = (set.lh - contentArea()) * s, gap = 0.19 * s, clear = 0.12 * s, ch = set.cmSize * s * 1.3;
     const over = -lead / 2 + gap + ch;          // 설명이 그 줄 아래로 삐져나오는 양
     const grow = Math.max(0, over - (lead / 2 - clear));
     cmShift = -lead / 2 + gap; cmBottom = grow - over;
@@ -421,6 +433,14 @@ function layoutPass() {
     c.onclick = () => copyPage(i); s.onclick = () => savePages([i]);
     g.bar.append(c, s);
   });
+  for (const w of $$('.page .cmw', stage)) {      // 밑줄 설명은 마지막 줄의 밑줄이 시작하는 자리에서 시작한다
+    const tail = w.lastChild, rt = tail.lastChild, z = w.closest('.page').getBoundingClientRect().width / W || 1;
+    rt.style.marginLeft = '';
+    const tr = tail.firstChild.getClientRects()[0]; if (!tr) continue;
+    let left = tr.left;
+    for (const sp of w.children) if (sp !== tail) for (const r of sp.getClientRects()) if (r.width && r.bottom > tr.top + 2 && r.top < tr.bottom - 2) left = Math.min(left, r.left);
+    rt.style.marginLeft = -(tr.left - left) / z + 'px';
+  }
   zoom();
   stage.scrollTop = keepScroll;
   document.body.dataset.pages = pages.length;
@@ -742,7 +762,7 @@ async function runAI() {
 
 /* ───────── 설정 화면 ───────── */
 function fmt(k, v) { return k === 'weight' ? String(v) : k === 'htmlScale' ? Math.round(v * 100) + '%' : k === 'size' || k === 'padX' || k === 'padY' ? v + 'px' : k === 'ls' || k === 'trLs' || k === 'indent' || k === 'titleLs' || k === 'gap' || k === 'col' || k === 'cmLs' ? (+v).toFixed(2) + 'em' : (+v).toFixed(2); }
-const UNIT = { trLs: 'em', indent: 'em', titleLs: 'em', size: 'px', padX: 'px', padY: 'px', ls: 'em', gap: 'em', col: 'em', cmLs: 'em', htmlScale: '배' };
+const UNIT = { cmSize: '배', trLs: 'em', indent: 'em', titleLs: 'em', size: 'px', padX: 'px', padY: 'px', ls: 'em', gap: 'em', col: 'em', cmLs: 'em', htmlScale: '배' };
 let locked = !!localStorage.getItem('qt.lock');
 function setupNumbers() {                      // 슬라이더마다 숫자 입력 칸을 붙이고, 슬라이더가 있는 탭에는 잠금 버튼을 둔다
   for (const e of $$('input[type=range][data-set]')) {
@@ -989,9 +1009,16 @@ function takeShared() {                       // 안드로이드 공유 메뉴�
   state.text = t; state.ann = {};
   history.replaceState(null, '', location.pathname);
 }
+function takeIncoming() {                     // 로그 사이트에서 드래그해 넘긴 글 (같은 주소라 localStorage 로 받는다)
+  let d; try { d = JSON.parse(localStorage.getItem('qt.incoming')); } catch {}
+  localStorage.removeItem('qt.incoming');
+  if (!d?.text || Date.now() - d.at > 60000) return;
+  state.text = d.text; state.ann = {};
+  if (d.pairId && store.pairs.some(p => p.id === d.pairId) && d.pairId !== state.pairId) { state.pairId = d.pairId; state.themeId = ''; usePairCredit(); applyThemeType(); }
+}
 function start() {
   $('#login').hidden = true; $('#app').hidden = false;
-  takeShared(); bind();
+  takeShared(); takeIncoming(); bind();
   { const p = curPair(); if (p && !p.cr && (state.cr.main || state.cr.sub)) { p.cr = { ...state.cr }; saveStore(); } }      // 페어별 크레딧이 생기기 전에 쓰던 값은 지금 페어의 것으로
   syncControls(); refresh(); commit();
   document.fonts?.ready.then(layout);
