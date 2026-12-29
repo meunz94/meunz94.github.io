@@ -140,6 +140,7 @@ const MODELS = [
   { key:'v5f',  label:'변연 V5F 프롬프트',   pair:'vb', cats:['base','summer','winter'] },
   { key:'2127', label:'2127 V5F 프롬프트',   pair:'lab', cats:['base'] },
   { key:'kizu', label:'키즈 V5F 프롬프트',   pair:'kizu', cats:['base'] },
+  { key:'p',    label:'`P V5F 프롬프트',     pair:'p', cats:['base'] },
 ];
 const CATS = [
   { key:'base',   label:'기본' },
@@ -173,6 +174,14 @@ const PAIRS = {
   { key:'izumi', label:'Mikage Izumi', kr:'미카게 이즈미', meta:'24Y · 158cm · 흑발 · 저채도 녹안',
     ok:'옅은 미소, 다양한 감정 표현, 마른 체형',
     ng:'볼륨감 있는 몸매' },
+ ],
+ p:[
+  { key:'grave', label:'GRAVE', kr:'프리드리히 린트너', meta:'36Y · 180cm · 옅은 금발 · 청회색 눈',
+    ok:'무표정, 한숨, 찡그린 표정, 부끄러워 하는 표정, 부드럽게 웃는 표정, 슬렌더 체형',
+    ng:'근육질, 강아지상, 어려보이는 얼굴' },
+  { key:'pin', label:'PIN', kr:'리 루이옌', meta:'2NY · 166cm · 채도 낮은 연청색 단발 (뿌리) · 검은 눈',
+    ok:'안광 있거나 없음, 장난스러운 미소, 제정신 아닌 표정, 애교',
+    ng:'화내거나 우는 표정, 여리여리한 뉘앙스' },
  ],
 };
 const E = () => ({ img:'', prompt:'', negative:'' });
@@ -266,6 +275,24 @@ const DATA = {
       },
     },
   },
+  p:{
+    base:  {
+      grave:{
+        img:'img/p-base-grave.jpg',
+        prompt:`외형 male, mature, slender, ash blonde hair, center certained bangs, loose ponytail on shoulder, low ponytail, sharp eyes, blue gray eyes, calm expression,
+의상 dark grey dress shirts, white lab coat, black pants, belt with holster, stethoscope,
+감정 expressionless`,
+        negative:``,
+      },
+      pin:{
+        img:'img/p-base-pin.jpg',
+        prompt:`외형 girl, female, short hair, round hair, 0.5::bob cut::, 0.3::pixie cut::, parted hair, 1.1::swept bangs::, no bangs, ash blue hair, roots (hair), black eyes, side part, hair behind ear, one bold white hair pin, round eyes, -0.5::tsurime::, 0.2::v-shaped eyebrows::, slender, small breast,
+의상 layered clothes, tied white muffler, white short gloves, black longsleeve turtleneck, crop top, white suspender, opened white puffer jacket, crop jacket, huge white backpack,
+감정 smile, psycho,`,
+        negative:``,
+      },
+    },
+  },
 };
 
 
@@ -305,7 +332,7 @@ function diffLine(text, base){
 }
 
 function body(text, base){
-  if (!text) return '입력 전';
+  if (!text) return '없음';
   const prev = base == null ? null : lines(base);
   return lines(text).map((l, i) => {
     let html = esc(l.text);
