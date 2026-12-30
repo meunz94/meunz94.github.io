@@ -113,7 +113,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .page .blk.tr { margin-top: .15em; }
 .page .blk.orig, .page span.orig { font-weight: 700; }
 .page .blk.d { line-height: var(--dlh, inherit); }
-.page .tr, .page .blk.tr { font-size: .72em; line-height: var(--trlh, 1.6); letter-spacing: var(--trls, 0em); color: var(--sub); font-weight: 400; }
+.page .tr, .page .blk.tr { font-size: var(--trsz, .72em); line-height: var(--trlh, 1.6); letter-spacing: var(--trls, 0em); color: var(--sub); font-weight: var(--trw, 400); }
 .page .blk.tr .tr { font-size: 1em; }
 .page .b { font-weight: var(--bold); }
 .page .htmlblk { display: block; }
@@ -207,4 +207,8 @@ body[data-pen]:not([data-pen=""]) .page { cursor: crosshair; }
 
 .lbrow { display: flex; align-items: center; justify-content: space-between; }
 .btn.icon { min-height: 28px; padding: 0 6px; color: var(--ui-sub); } .btn.icon svg { display: block; }
-.titleFill[hidden] { display: none; }
+.titleFill[hidden], .titleBm[hidden], #titleSizeRow[hidden] { display: none; }
+/* 제목 책갈피: 띠는 장 왼쪽 끝에서 제목 끝까지, 탭은 장 위쪽 끝에 붙고 아래 모서리만 둥글다. 글자는 배경색 */
+.p-title.bm { align-self: flex-start; max-width: 100%; color: var(--bg); font-size: .88em; margin-bottom: 1.4em; }
+.p-title.bm.band { margin-left: calc(-1 * var(--padx)); max-width: calc(100% + var(--padx)); padding: .35em .9em .35em var(--padx); }
+.p-title.bm.tab { padding: 1.1em 1.1em .65em; border-radius: 0 0 .6em .6em; }

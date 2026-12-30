@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@100..900&family=Instrument+Serif&family=Cormorant+Garamond:wght@300..700&family=Hahmlet:wght@100..900&family=Noto+Sans+KR:wght@300;400;500;700;900&family=Noto+Serif+KR:wght@300;400;500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=20261228c">
+<link rel="stylesheet" href="style.css?v=20261230a">
 </head>
 <body>
 
@@ -49,8 +49,11 @@
     <section class="panel" data-panel="title">
       <label class="f"><span>제목</span><input id="title" type="text"></label>
       <label class="f"><span>제목 모양</span>
-        <select data-set="titleMode"><option value="normal">기본</option><option value="fill">위쪽 꽉 채우기</option><option value="edge">위쪽 꽉 채우기 — 여백 없이 딱 붙이기</option></select>
+        <select data-set="titleMode"><option value="normal">기본</option><option value="fill">위쪽 꽉 채우기</option><option value="edge">위쪽 꽉 채우기 — 여백 없이 딱 붙이기</option><option value="corner">좌상단에 붙이기</option><option value="band">책갈피 — 왼쪽 띠</option><option value="tab">책갈피 — 위쪽 탭</option></select>
       </label>
+      <label class="f titleBm"><span>책갈피 색</span><select data-set="bmColor" id="bmColor"></select></label>
+      <label class="f titleBm"><span>색 고르기</span><input type="color" data-set="bmHex" id="bmHex"></label>
+      <label class="f" id="titleSizeRow"><span>제목 글자 크기 <output></output></span><input type="range" data-set="titleSize" min="40" max="500" step="2"></label>
       <label class="f titleFill"><span>제목 폰트</span><select data-set="titleFont" id="titleFont"></select></label>
       <label class="f titleFill"><span>제목 굵기 <output></output></span><input type="range" data-set="titleWeight" min="100" max="900" step="100"></label>
       <label class="f titleFill"><span>제목 자간 <output></output></span><input type="range" data-set="titleLs" min="-0.15" max="0.5" step="0.01"></label>
@@ -84,8 +87,11 @@
       <label class="f"><span>문단 간격 <output></output></span><input type="range" data-set="gap" min="0" max="2.5" step="0.05"></label>
       <label class="f"><span>문단 들여쓰기 <output></output></span><input type="range" data-set="indent" min="0" max="3" step="0.25"></label>
       <label class="f"><span>대사 행간 <output></output></span><input type="range" data-set="dLh" min="1.2" max="2.6" step="0.05"></label>
+      <label class="f"><span>번역 글자 크기 <output></output></span><input type="range" data-set="trSize" min="0.4" max="1.2" step="0.02"></label>
+      <label class="f"><span>번역 굵기 <output></output></span><input type="range" data-set="trWeight" min="100" max="900" step="100"></label>
       <label class="f"><span>번역 자간 <output></output></span><input type="range" data-set="trLs" min="-0.08" max="0.3" step="0.01"></label>
       <label class="f"><span>번역 행간 <output></output></span><input type="range" data-set="trLh" min="1" max="2.6" step="0.05"></label>
+      <label class="ck"><input type="checkbox" data-set="trParen"> 번역에 괄호 붙이기</label>
       <label class="f"><span>밑줄 설명 크기 <output></output></span><input type="range" data-set="cmSize" min="0.3" max="1" step="0.02"></label>
       <label class="f"><span>밑줄 설명 굵기 <output></output></span><input type="range" data-set="cmWeight" min="100" max="900" step="100"></label>
       <label class="f"><span>밑줄 설명 자간 <output></output></span><input type="range" data-set="cmLs" min="-0.08" max="0.5" step="0.01"></label>
@@ -144,6 +150,6 @@
 
 <dialog id="dlg" class="dlg"><form method="dialog" id="dlgBody"></form></dialog>
 
-<script src="app.js?v=20261228c"></script>
+<script src="app.js?v=20261230a"></script>
 </body>
 </html>

@@ -28,8 +28,8 @@ const TITLE_FONTS = [...FONTS,
 ];
 
 const TYPE_KEYS = ['font', 'size', 'weight', 'ls', 'lh', 'gap', 'cmLs'];
-const LAYOUT_KEYS = ['col', 'padX', 'padY', 'indent', 'titleMode', 'titleFont', 'titleWeight', 'titleLs', 'dLh', 'trLs', 'trLh', 'cmSize', 'cmWeight', 'justify', 'charBreak', 'labelMode', 'dcolor', 'star', 'quote', 'creditTwo', 'creditAlign', 'ratio', 'valign', 'scale', 'htmlScale'];      // 테마에 같이 담는 값: 이름 칸 너비·여백·들여쓰기·제목 설정 (담겨 있는 테마에서만 적용)
-const DEFAULT_SET = { cmSize: 0.5, cmWeight: 400, dLh: 1.8, trLs: 0, trLh: 1.6, indent: 0, titleMode: 'normal', titleFont: 'pretendard', titleWeight: 100, titleLs: -0.02, charBreak: false, creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
+const LAYOUT_KEYS = ['col', 'padX', 'padY', 'indent', 'titleMode', 'titleSize', 'bmColor', 'bmHex', 'titleFont', 'titleWeight', 'titleLs', 'dLh', 'trLs', 'trLh', 'trSize', 'trWeight', 'trParen', 'cmSize', 'cmWeight', 'justify', 'charBreak', 'labelMode', 'dcolor', 'star', 'quote', 'creditTwo', 'creditAlign', 'ratio', 'valign', 'scale', 'htmlScale'];      // 테마에 같이 담는 값: 이름 칸 너비·여백·들여쓰기·제목 설정 (담겨 있는 테마에서만 적용)
+const DEFAULT_SET = { cmSize: 0.5, cmWeight: 400, dLh: 1.8, trLs: 0, trLh: 1.6, trSize: 0.72, trWeight: 400, trParen: true, indent: 0, titleMode: 'normal', titleSize: 160, bmColor: 'fg', bmHex: '#1f2328', titleFont: 'pretendard', titleWeight: 100, titleLs: -0.02, charBreak: false, creditTwo: false, keepType: false, creditAlign: 'right', cmLs: 0, weight: 400, htmlScale: 1, font: 'pretendard', size: 34, ls: 0, lh: 1.8, gap: 0.8, padX: 90, padY: 90, justify: true, labelMode: 'col', col: 5, ratio: '4:5', valign: 'center', scale: '2', dcolor: false, star: true, quote: 'keep' };
 
 /* 처음 한 번만 들어가는 기본값. 색·설명은 자리만 잡아둔 것이라 편집 화면에서 바꾸면 된다. */
 const SEED = () => ({
@@ -158,6 +158,10 @@ const HL = ['h1', 'h2', 'h3'];
 function hlColor(k, t = curTheme(), p = curPair()) {      // 공용 테마의 형광펜 색은 페어마다 따로 (전용 테마는 테마의 색 그대로)
   return ((!t.pair || t.pairHl) && p?.hl?.[t.dark ? 'dark' : 'light']?.[k]) || t[k];      // 전용 테마도 '페어 형광펜 색 쓰기'를 켜면 페어의 색
 }
+function bmColor() {                           // 제목 책갈피 색: 본문 글자색 · 페어 인물 한 명의 색 · 직접 고른 색
+  const m = /^c(\d+)$/.exec(set.bmColor);
+  return (m && charColor(+m[1])) || (set.bmColor === 'custom' && set.bmHex) || curTheme().fg;
+}
 function charColor(n) {
   const c = curPair()?.chars[n - 1], t = curTheme();
   if (!c) return null;
@@ -269,7 +273,7 @@ function buildPara(it, from = 0, to = it.text.length) {
         if (lb && set.labelMode !== 'col') { const c = el('span', set.labelMode === 'tab' ? 'tabm' : 'chip'), tx = el('span', '', name); c.dataset.x = tx.dataset.x = '1'; lb.textContent = ''; c.append(tx); lb.append(c); }      // 칩·책갈피: 인물 색 바탕에 배경색 글자
         lastSpeaker = s[2];
         if (set.quote === 'add') extra('q', '“', set.dcolor ? color : null);
-      } else if (kd === 't') extra('q tr', '(');
+      } else if (kd === 't' && set.trParen) extra('q tr', '(');      // 번역 괄호: 끄면 괄호 없이 글자만
     }
     if (note) { endRuby(); extra('fn', note.n + ')', null, 'sup'); }
     if (!hide[i]) {
@@ -287,7 +291,7 @@ function buildPara(it, from = 0, to = it.text.length) {
     if (s && i >= Math.min(s[1], n) && (i >= to || seg[i] !== si)) {
       endRuby();
       if (kd === 'd' && set.quote === 'add') extra('q', '”', set.dcolor ? color : null);
-      if (kd === 't') extra('q tr', ')');
+      if (kd === 't' && set.trParen) extra('q tr', ')');
     }
   }
   endRuby();
@@ -351,7 +355,7 @@ function newPage(first) {
   page.style.setProperty('--padx', set.padX + 'px');
   page.style.setProperty('--indent', set.indent + 'em');
   page.style.setProperty('--cmfs', set.cmSize + 'em'); page.style.setProperty('--cmfw', set.cmWeight);
-  page.style.setProperty('--dlh', set.dLh); page.style.setProperty('--trls', set.trLs + 'em'); page.style.setProperty('--trlh', set.trLh);
+  page.style.setProperty('--dlh', set.dLh); page.style.setProperty('--trls', set.trLs + 'em'); page.style.setProperty('--trlh', set.trLh); page.style.setProperty('--trsz', set.trSize + 'em'); page.style.setProperty('--trw', set.trWeight);
   page.classList.toggle('tabmode', set.labelMode === 'tab');
   page.classList.toggle('charbreak', !!set.charBreak);
   page.style.setProperty('--bold', set.weight >= 600 ? 900 : 700);
@@ -359,10 +363,16 @@ function newPage(first) {
     height: isAuto() ? 'auto' : fixedHeight() + 'px', padding: `${set.padY}px ${set.padX}px`, fontFamily: FONTS.find(f => f.id === set.font)?.css || FONTS[0].css,
     fontSize: set.size + 'px', fontWeight: set.weight, letterSpacing: set.ls + 'em', lineHeight: set.lh,
   });
-  const edge = set.titleMode === 'edge', fill = first && state.title.trim() && (edge || set.titleMode === 'fill') ? el('div', 'p-title fill' + (edge ? ' edge' : '')) : null;
+  const corner = set.titleMode === 'corner';      // 좌상단에 붙이기: 딱 붙이기와 같되 크기는 폭에 맞추지 않고 정한 값을 쓴다
+  const edge = set.titleMode === 'edge' || corner, fill = first && state.title.trim() && (edge || set.titleMode === 'fill') ? el('div', 'p-title fill' + (edge ? ' edge' : '')) : null;
   if (fill) {                                    // 꽉 채우기: 여백을 무시하고 장 위쪽 폭에 딱 맞는 크기로
     const sp = el('span', '', state.title.trim()); fill.append(sp); page.append(fill);
     Object.assign(fill.style, { margin: `${-set.padY}px ${-set.padX}px ${set.size * 0.62 * 1.2}px`, fontFamily: TITLE_FONTS.find(f => f.id === set.titleFont)?.css || FONTS[0].css, fontWeight: set.titleWeight, letterSpacing: set.titleLs + 'em', fontSize: '100px' });
+  } else if (first && state.title.trim() && (set.titleMode === 'band' || set.titleMode === 'tab')) {      // 책갈피: 띠(왼쪽 끝에서 제목까지) · 색인 탭(위쪽 끝에 붙음)
+    const bm = el('div', 'p-title bm ' + set.titleMode, state.title.trim());
+    bm.style.background = bmColor();
+    if (set.titleMode === 'tab') bm.style.marginTop = -set.padY + 'px';
+    page.append(bm);
   } else if (first && state.title.trim()) page.append(el('div', 'p-title', state.title.trim()));
   const body = el('div', 'p-body' + (set.valign === 'center' ? ' center' : '')), inner = el('div', 'p-inner'), notes = el('div', 'p-notes');
   body.append(inner); page.append(body, notes);
@@ -376,7 +386,7 @@ function newPage(first) {
     mc.font = `${cs.fontWeight} 100px ${cs.fontFamily}`;
     const m = mc.measureText(sp.textContent), ink = m.actualBoundingBoxLeft + m.actualBoundingBoxRight + (graphemes(sp.textContent).length - 1) * set.titleLs * 100;      // 자간은 글자 사이마다 더해진다
     if (ink > 0) {
-      const k = Math.min(8, W / ink), base = el('i', 'tbase');
+      const k = corner ? set.titleSize / 100 : Math.min(8, W / ink), base = el('i', 'tbase');
       fill.style.fontSize = 100 * k + 'px'; sp.style.marginLeft = m.actualBoundingBoxLeft * k + 'px'; sp.append(base);
       fill.style.marginTop = -set.padY + (m.actualBoundingBoxAscent * k - (fill.offsetTop + base.offsetTop)) + 'px';
     }
@@ -519,6 +529,12 @@ async function paint(pg, scale) {
       if (pass === 'h') { ctx.fillStyle = cs.backgroundColor; rr(x, Y(r.top), w, h, first && c.contains('hs') ? parseFloat(cs.borderTopLeftRadius) : 0, last && c.contains('he') ? parseFloat(cs.borderTopRightRadius) : 0); }
       else { const t = fs * 0.1; ctx.fillStyle = cs.getPropertyValue('--ul').trim(); rr(x, Y(r.bottom) - t, w, t, first && c.contains('us') ? t / 2 : 0, last && c.contains('ue') ? t / 2 : 0); }
     });
+  }
+  for (const e of $$('.p-title.bm', page)) {      // 제목 책갈피 바탕 (색인 탭은 아래 모서리만 둥글다)
+    const r = e.getBoundingClientRect(), cs = getComputedStyle(e), rad = parseFloat(cs.borderBottomLeftRadius) || 0;
+    ctx.fillStyle = cs.backgroundColor; ctx.beginPath();
+    if (ctx.roundRect && rad) ctx.roundRect(X(r.left), Y(r.top), r.width / z, r.height / z, [0, 0, rad, rad]); else ctx.rect(X(r.left), Y(r.top), r.width / z, r.height / z);
+    ctx.fill();
   }
   for (const e of $$('.chip, .tabm', page)) { const r = e.getBoundingClientRect(), h = r.height / z; ctx.fillStyle = getComputedStyle(e).backgroundColor; ctx.beginPath(); if (ctx.roundRect && e.className === 'chip') ctx.roundRect(X(r.left), Y(r.top), r.width / z, h, h / 2); else ctx.rect(X(r.left), Y(r.top), r.width / z, h); ctx.fill(); }      // 이름 칩·책갈피 바탕
   const metrics = new Map(), range = document.createRange(), walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
@@ -789,7 +805,7 @@ async function runAI() {
 
 /* ───────── 설정 화면 ───────── */
 function fmt(k, v) { return k === 'weight' ? String(v) : k === 'htmlScale' ? Math.round(v * 100) + '%' : k === 'size' || k === 'padX' || k === 'padY' ? v + 'px' : k === 'ls' || k === 'trLs' || k === 'indent' || k === 'titleLs' || k === 'gap' || k === 'col' || k === 'cmLs' ? (+v).toFixed(2) + 'em' : (+v).toFixed(2); }
-const UNIT = { cmSize: '배', trLs: 'em', indent: 'em', titleLs: 'em', size: 'px', padX: 'px', padY: 'px', ls: 'em', gap: 'em', col: 'em', cmLs: 'em', htmlScale: '배' };
+const UNIT = { cmSize: '배', trSize: '배', titleSize: 'px', trLs: 'em', indent: 'em', titleLs: 'em', size: 'px', padX: 'px', padY: 'px', ls: 'em', gap: 'em', col: 'em', cmLs: 'em', htmlScale: '배' };
 let locked = !!localStorage.getItem('qt.lock');
 function setupNumbers() {                      // 슬라이더마다 숫자 입력 칸을 붙이고, 슬라이더가 있는 탭에는 잠금 버튼을 둔다
   for (const e of $$('input[type=range][data-set]')) {
@@ -815,6 +831,9 @@ function setupNumbers() {                      // 슬라이더마다 숫자 입�
 }
 function syncControls() {
   for (const b of $$('.btn.lock')) { b.innerHTML = locked ? LOCK_ICON : UNLOCK_ICON; b.title = locked ? '잠김 — 눌러서 풀기' : '수치·체크박스 잠그기'; b.classList.toggle('on', locked); }
+  const bm = $('#bmColor'), chars = curPair()?.chars || [];      // 책갈피 색 선택지는 지금 페어의 인물을 따른다
+  bm.innerHTML = '<option value="fg">본문 글자색</option>' + chars.map((c, i) => `<option value="c${i + 1}">${esc(c.name)}</option>`).join('') + '<option value="custom">직접 고르기</option>';
+  if (![...bm.options].some(o => o.value === set.bmColor)) set.bmColor = 'fg';
   for (const e of $$('[data-set]')) {
     const k = e.dataset.set;
     if (e.type === 'checkbox') e.checked = !!set[k]; else e.value = set[k];
@@ -825,7 +844,11 @@ function syncControls() {
   for (const g of $$('[data-seg]')) for (const b of $$('button', g)) b.classList.toggle('on', b.dataset.v === String(set[g.dataset.seg]));
   $('#title').value = state.title; $('#text').value = state.text;
   $('#colRow').hidden = set.labelMode === 'off';
-  for (const e of $$('.titleFill')) e.hidden = set.titleMode === 'normal';
+  const isBm = set.titleMode === 'band' || set.titleMode === 'tab';
+  for (const e of $$('.titleFill')) e.hidden = set.titleMode === 'normal' || isBm;
+  for (const e of $$('.titleBm')) e.hidden = !isBm;
+  $('#titleSizeRow').hidden = set.titleMode !== 'corner';
+  $('#bmHex').closest('.f').hidden = !isBm || set.bmColor !== 'custom';
   syncCredit();
 }
 function syncCredit() { $('#crMain').value = state.cr.main; $('#crSub').value = state.cr.sub; }
