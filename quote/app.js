@@ -677,13 +677,25 @@ function showSelbar() {
 }
 document.addEventListener('selectionchange', debounce(showSelbar, 180));
 
+/* 대사로 잘못 잡힌 구간을 지문으로 되돌린다 — 그 대사, 거기 딸린 번역, 바로 앞의 숨긴 이름 표기까지 같이 푼다 */
+function dropSeg(k, g) {
+  const an = state.ann[k]; if (!an?.segs) return;
+  const sorted = an.segs.slice().sort((x, y) => x[0] - y[0]), i = sorted.indexOf(g), gone = new Set([g]);
+  if (g[2] !== 't') {
+    if (sorted[i - 1]?.[2] === 'x') gone.add(sorted[i - 1]);
+    for (let j = i + 1; sorted[j]?.[2] === 't'; j++) gone.add(sorted[j]);
+  }
+  an.segs = an.segs.filter(x => !gone.has(x));
+  layout(); saveState();
+}
+
 /* 이름 라벨을 누르면 다른 인물로 바꾸거나 이름을 직접 입력한다 */
 const namemenu = $('#namemenu');
 stage.addEventListener('click', e => {
   const lb = e.target.closest('.lb[data-seg]'); if (!lb) return;
   e.stopPropagation();
   const k = lb.closest('[data-k]').dataset.k, start = +lb.dataset.seg, chars = curPair()?.chars || [];
-  namemenu.innerHTML = chars.map((c, i) => `<button data-n="${i + 1}"><i style="background:${esc(charColor(i + 1))}"></i>${esc(c.name)}</button>`).join('') + `<button data-n="custom">직접 입력</button>`;
+  namemenu.innerHTML = chars.map((c, i) => `<button data-n="${i + 1}"><i style="background:${esc(charColor(i + 1))}"></i>${esc(c.name)}</button>`).join('') + `<button data-n="custom">직접 입력</button><button data-n="narr">지문으로 되돌리기</button>`;
   namemenu.hidden = false;
   const r = lb.getBoundingClientRect();
   namemenu.style.left = Math.min(innerWidth - namemenu.offsetWidth - 8, Math.max(8, r.left)) + 'px';
@@ -692,6 +704,7 @@ stage.addEventListener('click', e => {
     const b = ev.target.closest('button'); if (!b) return;
     const g = (state.ann[k]?.segs || []).find(x => x[0] === start); namemenu.hidden = true;
     if (!g) return;
+    if (b.dataset.n === 'narr') return dropSeg(k, g);
     if (b.dataset.n === 'custom') {
       return ask('화자 이름', lb.textContent).then(name => { if (name) { g[2] = 0; g[3] = name; layout(); saveState(); } });
     }
@@ -701,12 +714,14 @@ stage.addEventListener('click', e => {
 });
 stage.addEventListener('click', e => {         // 밑줄·형광펜이 있는 글자를 누르면 지우기(설명은 수정도)
   const sp = e.target.closest('.page [data-o]');
-  if (pen || !sp || !/\b(ul|h\d|b)\b/.test(sp.className) || !getSelection().isCollapsed) return;
-  e.stopPropagation();
+  if (pen || !sp || !getSelection().isCollapsed) return;
   const k = sp.closest('[data-k]').dataset.k, o = +sp.dataset.o, an = state.ann[k];
-  const hits = (an?.marks || []).filter(r => r[0] <= o && r[1] > o); if (!hits.length) return;
+  const hits = (an?.marks || []).filter(r => r[0] <= o && r[1] > o);
+  const dlg = (an?.segs || []).find(g => g[0] <= o && g[1] > o && g[2] !== 'x');      // 대사·번역 글자를 눌러도 지문으로 되돌릴 수 있다 (이름 라벨이 없는 대사 포함)
+  if (!hits.length && !dlg) return;
+  e.stopPropagation();
   const label = r => r[2] === 'u' ? '밑줄' : r[2] === 'b' ? '굵게' : r[2] === 'c' ? '밑줄·설명' : '형광펜';
-  namemenu.innerHTML = hits.map((r, i) => (r[2] === 'c' ? `<button data-e="${i}">설명 수정</button>` : '') + `<button data-d="${i}">${label(r)} 삭제</button>`).join('');
+  namemenu.innerHTML = hits.map((r, i) => (r[2] === 'c' ? `<button data-e="${i}">설명 수정</button>` : '') + `<button data-d="${i}">${label(r)} 삭제</button>`).join('') + (dlg ? `<button data-g="1">지문으로 되돌리기</button>` : '');
   namemenu.hidden = false;
   const r = sp.getBoundingClientRect();
   namemenu.style.left = Math.min(innerWidth - namemenu.offsetWidth - 8, Math.max(8, e.clientX - namemenu.offsetWidth / 2)) + 'px';
@@ -714,6 +729,7 @@ stage.addEventListener('click', e => {         // 밑줄·형광펜이 있는 �
   namemenu.onclick = ev => {
     const b = ev.target.closest('button'); if (!b) return;
     namemenu.hidden = true;
+    if (b.dataset.g) return dropSeg(k, dlg);
     if (b.dataset.e) { const m = hits[+b.dataset.e]; return ask('밑줄 아래에 넣을 설명', m[3]).then(v => { if (v) { m[3] = v; layout(); saveState(); } }); }
     an.marks = an.marks.filter(x => x !== hits[+b.dataset.d]);
     layout(); saveState();
